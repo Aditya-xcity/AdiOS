@@ -5,6 +5,9 @@
 #include "../utils/tokenize.h"
 #include <string.h>
 #include <avr/pgmspace.h>
+#if ADIOS_MUSIC
+#include "../kernel/music.h"
+#endif
 
 #define CON (hal_console())
 
@@ -55,6 +58,23 @@ void shell_notify(uint8_t pid, uint8_t code) {
   CON.println((const __FlashStringHelper*)pgm_read_word(&notes[code]));
   redraw_line();
 }
+
+#if ADIOS_MUSIC
+// Result of a selector action, shown like any command output (LCD row 0 + serial), then the prompt is restored.
+static void song_feedback(bool stop, uint8_t idx) {
+  CON.println();
+  display_out_begin();
+  hal_console_capture(true);
+  if (stop) CON.println(music_stop() ? F("STOPPED") : F("NOT PLAYING"));
+  else {
+    int16_t r = music_play((uint8_t)(idx + 1), hal_millis());
+    if (r > 0) { CON.print(F("PLAY ")); CON.println(idx + 1); } else commands_print_sched_error((int8_t)r);
+  }
+  hal_console_capture(false);
+  display_out_end();
+  redraw_line();
+}
+#endif
 
 static void insert_char(char c) {
   if (len >= SHELL_LINE_MAX - 1 || overflow) { overflow = true; return; }   // never truncate silently
@@ -158,6 +178,12 @@ void shell_poll(void) {
 
     // ---------------- viewer mode: manual scrolling only ----------------
     if (display_view_active()) {
+#if ADIOS_MUSIC
+      if (display_view_selecting()) {
+        if (c == '\r' || c == '\n') { uint8_t sel = display_view_top(); display_view_close(); song_feedback(false, sel); continue; }
+        if (c == K_CTRL_C) { display_view_close(); song_feedback(true, 0); continue; }
+      }
+#endif
       ViewKey vk;
       if (viewer_key(c, &vk)) { display_view_key(vk); continue; }
       if (c == K_ESC || c == K_CTRL_C || c == '\r' || c == '\n') { display_view_close(); continue; }

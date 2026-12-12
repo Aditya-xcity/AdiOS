@@ -42,6 +42,8 @@ static uint8_t out_head, out_count, out_col;
 static bool    out_open, out_trunc, out_cont;   // out_cont: current line is a wrap continuation
 static uint8_t esc;                      // 0 none, 1 saw ESC, 2 inside CSI
 static LineGen gen;
+static bool    sel_mode, sel_pending;        // selector: row 0 is the chosen item, marked with '>'
+static uint8_t sel_start;
 static uint8_t src_total;                // LCD lines available (cached at end of command)
 static uint8_t top;                      // line shown on row 0
 
@@ -108,7 +110,7 @@ static uint8_t count_lines(void) {
 static void out_clear(void) {
   out_count = 0; out_col = 0; out_head = 0;
   out_open = false; out_trunc = false; esc = 0;
-  gen = nullptr; src_total = 0; top = 0;
+  gen = nullptr; src_total = 0; top = 0; sel_pending = false;
 }
 
 static bool out_start_line(void) {
@@ -201,6 +203,7 @@ static void set_mode(DispMode m) {
 }
 
 static void enter_terminal(bool seed) {
+  sel_mode = false;
   if (seed) {
     out_clear();
     for (const char* s = "AdiOS v" ADIOS_VERSION_SHORT; *s; s++) display_out_char((uint8_t)*s);
@@ -235,10 +238,15 @@ void display_out_end(void) {
     memcpy(out[out_head], "...(cut)", 8);
   }
   src_total = count_lines();
-  top = 0;
-  if (mode == DISP_TERMINAL && src_total >= 2) set_mode(DISP_VIEW);
+  top = (sel_pending && sel_start < src_total) ? sel_start : 0;
+  if (mode == DISP_TERMINAL && (src_total >= 2 || (sel_pending && src_total))) { sel_mode = sel_pending; set_mode(DISP_VIEW); }
   else force = true;
+  sel_pending = false;
 }
+
+void display_select_next(uint8_t start) { sel_pending = true; sel_start = start; }
+bool display_view_selecting(void) { return mode == DISP_VIEW && sel_mode; }
+uint8_t display_view_top(void) { return top; }
 
 bool display_view_active(void) { return mode == DISP_VIEW; }
 
@@ -248,10 +256,10 @@ bool display_view_open(void) {
   return true;
 }
 
-void display_view_close(void) { if (mode == DISP_VIEW) set_mode(DISP_TERMINAL); }
+void display_view_close(void) { if (mode == DISP_VIEW) { sel_mode = false; set_mode(DISP_TERMINAL); } }
 
 void display_view_key(ViewKey k) {
-  uint8_t max_top = src_total > 2 ? (uint8_t)(src_total - 2) : 0;
+  uint8_t max_top = sel_mode ? (src_total ? (uint8_t)(src_total - 1) : 0) : (src_total > 2 ? (uint8_t)(src_total - 2) : 0);
   uint8_t before = top;
   switch (k) {
     case VK_UP:   if (top) top--; break;
@@ -332,6 +340,7 @@ static void compose_view(void) {
   char b[VCOLS];
   for (uint8_t r = 0; r < LCD_ROWS; r++)
     if (get_line((uint8_t)(top + r), b)) memcpy(frame[r], b, VCOLS);
+  if (sel_mode) frame[0][0] = '>';                       // lines of a selector reserve column 0 for this mark
   frame[0][LCD_COLS - 1] = top ? '^' : ' ';
   frame[1][LCD_COLS - 1] = (top + 2 < src_total) ? 'v' : ' ';
 }

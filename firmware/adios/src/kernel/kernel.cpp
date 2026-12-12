@@ -42,13 +42,10 @@ void kernel_boot(void) {
   CON.print(F("MCU signature "));
   post_hex(sig[0]); post_hex(sig[1]); post_hex(sig[2]);
   if (sig[0] == 0x1E && sig[1] == 0x95 && sig[2] == 0x0F) CON.println(F(" = ATmega328P"));
-  else if (sig[0] == 0x1E) CON.println(F(" = different AVR (expected 1E950F)"));
-  else CON.println(F(" = not a valid AVR signature; read unreliable, chip unverified"));
+  else CON.println(F(" (invalid read, chip unverified)"));
 
   CON.println(F("Initializing hardware..."));
-  CON.print(F("  GPIO     OK (buzzer D")); CON.print(PIN_BUZZER);
-  CON.print(F(", red D")); CON.print(PIN_LED_RED);
-  CON.print(F(", green D")); CON.print(PIN_LED_GREEN); CON.println(')');
+  CON.println(F("  GPIO     OK"));
 
   hal_i2c_init();
   uint8_t found[8];
@@ -63,7 +60,7 @@ void kernel_boot(void) {
     CON.print(F("  LCD      OK @0x")); CON.println(hal_lcd_addr(), HEX);
     display_init();
   } else {
-    CON.println(F("  LCD      FAIL: no ACK at 0x27/0x3F -> degraded mode (serial only)"));
+    CON.println(F("  LCD      FAIL (serial only)"));
     led_pulse(HAL_LED_RED, 1000);
   }
 
@@ -71,13 +68,12 @@ void kernel_boot(void) {
   CON.print(F("  SRAM ")); CON.print(hal_mem_sram_total());
   CON.print(F(" B, static ")); CON.print(hal_mem_static_bytes());
   CON.print(F(" B, stack gap ")); CON.print(hal_mem_gap_now());
-  CON.println(F(" B (accounting, not a RAM test)"));
+  CON.println(F(" B"));
   if (hal_mem_gap_now() < STACK_GAP_WARN) {
     CON.println(F("  WARNING: stack gap below safe minimum"));
     led_pulse(HAL_LED_RED, 1000);
   }
 
-  CON.println(F("Config   OK (pin map, buffer sizes checked at build time)"));
   CON.println(F("Starting kernel..."));
 
   led_set(HAL_LED_GREEN, LED_ON, 0);          // steady = system ready

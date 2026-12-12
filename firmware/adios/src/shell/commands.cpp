@@ -8,6 +8,10 @@
 #include "../kernel/sched.h"
 #include "../kernel/tasks.h"
 #include "../kernel/syscall.h"
+#if ADIOS_MUSIC
+#include "../kernel/music.h"
+#include "../kernel/music_core.h"
+#endif
 #include <avr/pgmspace.h>
 #include <string.h>
 
@@ -85,8 +89,8 @@ static bool gen_about(uint8_t i, Print& o, bool lcd) {
   switch (i) {
     case 0: o.print(F("AdiOS v" ADIOS_VERSION_STR)); break;
     case 1: o.print(F("AVR 8-bit OS")); break;
-    case 2: o.print(F("Cooperative")); if (!lcd) o.print(F(" (no preemption)")); break;
-    case 3: o.print(F("No mem protect")); if (!lcd) o.print(F(" (not Linux, not Python)")); break;
+    case 2: o.print(F("Cooperative")); break;
+    case 3: o.print(F("No mem protect")); break;
     default: return false;
   }
   return true;
@@ -95,7 +99,7 @@ static bool gen_about(uint8_t i, Print& o, bool lcd) {
 static bool gen_sysinfo(uint8_t i, Print& o, bool lcd) {
   uint8_t sig[3];
   switch (i) {
-    case 0: o.print(F("OS: AdiOS " ADIOS_VERSION_STR)); if (!lcd) o.print(F(" [" ADIOS_PROFILE_STR "]")); break;
+    case 0: o.print(F("OS: AdiOS " ADIOS_VERSION_STR)); break;
     case 1: {
       hal_signature(sig);
       bool ok = sig[0] == 0x1E && sig[1] == 0x95 && sig[2] == 0x0F;
@@ -107,7 +111,7 @@ static bool gen_sysinfo(uint8_t i, Print& o, bool lcd) {
       break;
     }
     case 2: o.print(F("CLK: ")); o.print((uint32_t)(F_CPU / 1000000UL)); o.print(F(" MHz")); break;
-    case 3: o.print(F("FLASH: ")); o.print((uint32_t)FLASHEND + 1); o.print('B'); if (!lcd) o.print(F(" (with bootloader)")); break;
+    case 3: o.print(F("FLASH: ")); o.print((uint32_t)FLASHEND + 1); o.print('B'); break;
     case 4: o.print(F("RAM: ")); o.print(hal_mem_sram_total()); o.print('B'); break;
     case 5: o.print(F("EEPROM: ")); o.print(hal_eeprom_size()); o.print('B'); break;
     case 6: {
@@ -115,7 +119,6 @@ static bool gen_sysinfo(uint8_t i, Print& o, bool lcd) {
       o.print(F("RESET: "));
       o.print(!f ? F("n/a") : (f & _BV(PORF)) ? F("PWR") : (f & _BV(EXTRF)) ? F("EXT")
               : (f & _BV(BORF)) ? F("BOD") : (f & _BV(WDRF)) ? F("WDT") : F("?"));
-      if (!lcd && !f) o.print(F(" (bootloader cleared MCUSR)"));
       break;
     }
     case 7:
@@ -124,7 +127,6 @@ static bool gen_sysinfo(uint8_t i, Print& o, bool lcd) {
       break;
     case 8:
       o.print(F("BUZ: D")); o.print(PIN_BUZZER); o.print(buzzer_tone_mode() ? F(" TONE") : F(" DC"));
-      if (!lcd) o.print(F(" (type unverified)"));
       break;
     case 9: o.print(F("LED R:D")); o.print(PIN_LED_RED); o.print(F(" G:D")); o.print(PIN_LED_GREEN); break;
     default: return false;
@@ -150,9 +152,9 @@ static bool gen_status(uint8_t i, Print& o, bool lcd) {
         case DISP_MESSAGE:  o.print(F("message")); break;
       }
       break;
-    case 6: o.print(F("FREE: ")); o.print(snap.gap); o.print('B'); if (!lcd) o.print(F(" (stack gap)")); break;
+    case 6: o.print(F("FREE: ")); o.print(snap.gap); o.print('B'); break;
     case 7: o.print(F("TASKS: ")); o.print(snap.live); o.print('/'); o.print(SCHED_SLOTS); break;
-    case 8: o.print(F("TASKMAX: ")); o.print(snap.task_max_us); o.print(F("us")); if (!lcd) o.print(F(" (longest callback)")); break;
+    case 8: o.print(F("TASKMAX: ")); o.print(snap.task_max_us); o.print(F("us")); break;
     case 9: o.print(kernel_fault_code() ? F("KERNEL: FAULT") : F("KERNEL: ok")); break;
     default: return false;
   }
@@ -162,12 +164,12 @@ static bool gen_status(uint8_t i, Print& o, bool lcd) {
 static bool gen_mem(uint8_t i, Print& o, bool lcd) {
   switch (i) {
     case 0: o.print(F("RAM: ")); o.print(hal_mem_sram_total()); o.print('B'); break;
-    case 1: o.print(F("STATIC: ")); o.print(hal_mem_static_bytes()); o.print('B'); if (!lcd) o.print(F(" (.data+.bss, includes the pool)")); break;
-    case 2: o.print(F("POOL: " )); o.print(POOL_BYTES); o.print(F("B 8x32")); if (!lcd) o.print(F(" (managed allocator)")); break;
-    case 3: o.print(F("ALLOC: ")); o.print(snap.ps.used); o.print(F(" blk")); if (!lcd) { o.print(F(" (")); o.print(snap.ps.used * POOL_BLOCK_SIZE); o.print(F(" B)")); } break;
-    case 4: o.print(F("FREE: ")); o.print(snap.ps.free_blocks); o.print(F(" blk")); if (!lcd) { o.print(F(" (largest run ")); o.print(snap.ps.largest_free); o.print(')'); } break;
-    case 5: o.print(F("STK NOW: ")); o.print(snap.gap); o.print('B'); if (!lcd) o.print(F(" (headroom)")); break;
-    case 6: o.print(F("STK MIN: ")); o.print(snap.untouched); o.print('B'); if (!lcd) o.print(F(" (high-water headroom)")); break;
+    case 1: o.print(F("STATIC: ")); o.print(hal_mem_static_bytes()); o.print('B'); break;
+    case 2: o.print(F("POOL: " )); o.print(POOL_BYTES); o.print(F("B 8x32")); break;
+    case 3: o.print(F("ALLOC: ")); o.print(snap.ps.used); o.print(F(" blk")); break;
+    case 4: o.print(F("FREE: ")); o.print(snap.ps.free_blocks); o.print(F(" blk")); break;
+    case 5: o.print(F("STK NOW: ")); o.print(snap.gap); o.print('B'); break;
+    case 6: o.print(F("STK MIN: ")); o.print(snap.untouched); o.print('B'); break;
     case 7: o.print(hal_mem_heap_used() ? F("HEAP: IN USE") : F("HEAP: unused")); break;
     default: return false;
   }
@@ -189,18 +191,16 @@ static bool gen_blocks(uint8_t i, Print& o, bool lcd) {
   if (b.owner == OWNER_KERNEL) o.print('K'); else if (b.owner == OWNER_VM) o.print(F("VM")); else { o.print('T'); o.print(b.owner); }
   if (b.is_head) { o.print(F(" H")); o.print(b.handle); o.print(F(" x")); o.print(b.run); }
   else o.print(F(" +cont"));
-  if (!lcd && b.is_head) { o.print(F(" (")); o.print(b.run * POOL_BLOCK_SIZE); o.print(F(" B)")); }
   return true;
 }
 
-static void print_state(Print& o, uint8_t st, bool lcd) {
-  switch (st) {
-    case TS_READY:      o.print(lcd ? F("RDY") : F("READY")); break;
-    case TS_RUNNING:    o.print(lcd ? F("RUN") : F("RUNNING")); break;
-    case TS_WAITING:    o.print(lcd ? F("WAI") : F("WAITING")); break;
-    case TS_PAUSED:     o.print(lcd ? F("PAU") : F("PAUSED")); break;
-    default:            o.print(lcd ? F("END") : F("TERMINATED")); break;
-  }
+static const char st_codes[] PROGMEM = "?\0RDY\0RUN\0WAI\0PAU\0END";
+static const char st_words[] PROGMEM = "?\0READY\0RUNNING\0WAITING\0PAUSED\0TERMINATED";
+static void print_state(Print& o, uint8_t st, bool code) {
+  const char* t = code ? st_codes : st_words;
+  if (st > TS_TERMINATED) st = 0;
+  while (st--) t += strlen_P(t) + 1;
+  o.print((const __FlashStringHelper*)t);
 }
 
 // "PID NAME ST" header, then one line per task from the snapshot: "01 COUNT WAI". The serial form
@@ -425,21 +425,20 @@ static int8_t cmd_testwrap(uint8_t, char**) {
 #endif
 
 
+// NUL-separated message lists in flash: n-th message costs only its characters.
+static void print_msg(const char* tbl, uint8_t n) {
+  while (n--) tbl += strlen_P(tbl) + 1;
+  CON.print((const __FlashStringHelper*)tbl);
+}
+static const char pool_msgs[] PROGMEM = "\0BAD SIZE 1-256\0NO MEMORY\0BAD HANDLE\0OWNED BY \0DOUBLE FREE\0OUT OF RANGE\0POOL CORRUPT";
+
 static void print_pool_err(int8_t r, uint8_t handle) {
-  switch (r) {
-    case POOL_E_SIZE:    CON.println(F("BAD SIZE 1-256")); break;
-    case POOL_E_NOMEM:   CON.println(F("NO MEMORY")); break;
-    case POOL_E_HANDLE:  CON.println(F("BAD HANDLE")); break;
-    case POOL_E_OWNER: {
-      uint8_t o = pool_owner_of(handle);
-      CON.print(F("OWNED BY "));
-      if (o == OWNER_KERNEL) CON.println('K'); else if (o == OWNER_VM) CON.println(F("VM")); else { CON.print('T'); CON.println(o); }
-      break;
-    }
-    case POOL_E_DOUBLE:  CON.println(F("DOUBLE FREE")); break;
-    case POOL_E_RANGE:   CON.println(F("OUT OF RANGE")); break;
-    default:             CON.println(F("POOL CORRUPT")); break;
+  print_msg(pool_msgs, (uint8_t)-r);
+  if (r == POOL_E_OWNER) {
+    uint8_t o = pool_owner_of(handle);
+    if (o == OWNER_KERNEL) CON.print('K'); else if (o == OWNER_VM) CON.print(F("VM")); else { CON.print('T'); CON.print(o); }
   }
+  CON.println();
   if (r == POOL_E_CORRUPT) kernel_fault(KF_POOL);
 }
 
@@ -464,18 +463,17 @@ static int8_t cmd_free(uint8_t argc, char** argv) {
   return 0;
 }
 
+//                                   -1 slot            -2 type     -3 no task     -4 state         -5 -        -6 nomem        -7 busy          -8 arg           -9 off
+static const char sched_msgs[] PROGMEM = "\0NO SLOT (4 MAX)\0BAD TASK\0NO TASK \0WRONG STATE\0?\0NO MEMORY\0BUZZER BUSY\0BAD ARGUMENT\0SOUND OFF";
+static_assert(SCHED_SLOTS == 4, "message text says 4 slots");
+
 static void print_sched_err(int8_t r, uint8_t pid) {
-  switch (r) {
-    case SCHED_E_SLOT:   CON.print(F("NO SLOT (")); CON.print(SCHED_SLOTS); CON.println(F(" MAX)")); break;
-    case SCHED_E_TYPE:   CON.println(F("BAD TASK")); break;
-    case SCHED_E_NOTASK: CON.print(F("NO TASK ")); CON.println(pid); break;
-    case SCHED_E_STATE:  CON.println(F("WRONG STATE")); break;
-    case SCHED_E_NOMEM:  CON.println(F("NO MEMORY")); break;
-    case SCHED_E_BUSY:   CON.println(F("BUZZER BUSY")); break;
-    case SCHED_E_OFF:    CON.println(F("SOUND OFF")); break;
-    default:             CON.println(F("BAD ARGUMENT")); break;
-  }
+  print_msg(sched_msgs, (uint8_t)-r);
+  if (r == SCHED_E_NOTASK) CON.print(pid);
+  CON.println();
 }
+
+void commands_print_sched_error(int8_t r) { print_sched_err(r, 0); }
 
 static int8_t cmd_run(uint8_t argc, char** argv) {
   if (argc < 2) {
@@ -506,7 +504,12 @@ static int8_t cmd_run(uint8_t argc, char** argv) {
   if (type == 0xFF) { print_sched_err(SCHED_E_TYPE, 0); return 1; }
   if (!ok) { print_sched_err(SCHED_E_ARG, 0); return 1; }
   uint8_t pid;
-  int8_t r = sched_create(type, a, b, hal_millis(), &pid);
+  int8_t r;
+#if ADIOS_MUSIC
+  if (type == TT_SONG) { int16_t pr = music_play((uint8_t)a, hal_millis()); r = pr > 0 ? SCHED_OK : (int8_t)pr; pid = (uint8_t)pr; }
+  else
+#endif
+  r = sched_create(type, a, b, hal_millis(), &pid);
   if (r != SCHED_OK) { print_sched_err(r, 0); return 1; }
   CON.print(F("PID ")); CON.print(pid); CON.print(' ');
   CON.println((const __FlashStringHelper*)sched_type_name(type));
@@ -525,6 +528,71 @@ static int8_t task_cmd(uint8_t argc, char** argv, uint8_t op) {
 static int8_t cmd_kill(uint8_t argc, char** argv)   { return task_cmd(argc, argv, 0); }
 static int8_t cmd_pause(uint8_t argc, char** argv)  { return task_cmd(argc, argv, 1); }
 static int8_t cmd_resume(uint8_t argc, char** argv) { return task_cmd(argc, argv, 2); }
+
+
+#if ADIOS_MUSIC
+// " 1 Twinkle": column 0 is reserved for the selector mark. Serial adds the length and tempo.
+static bool gen_songs(uint8_t i, Print& o, bool lcd) {
+  const SongInfo* sg = music_song(i);
+  if (!sg) return false;
+  o.print(F(" ")); o.print(i + 1); o.print(' ');
+  o.print((const __FlashStringHelper*)pgm_read_word(&sg->name));
+  return true;
+}
+
+static void print_song_list(bool select) {
+  hal_console_capture(false);
+  display_set_generator(gen_songs);
+  if (select) { MusicStatus st; music_status(&st); display_select_next(st.song ? st.song - 1 : 0); }
+  for (uint8_t k = 0; gen_songs(k, CON, false); k++) CON.println();
+}
+
+static int8_t cmd_song(uint8_t argc, char** argv) {
+  static const char usage[] PROGMEM = "usage: song [list|play ID|stop|pause|resume|next|prev|status]";
+  if (argc == 1) { print_song_list(true); return 0; }               // no argument: open the selector
+  const char* sub = argv[1];
+  MusicStatus st;
+  music_status(&st);
+  uint8_t n = music_song_count();
+  if (!strcmp(sub, "list")) { print_song_list(false); return 0; }
+  if (!strcmp(sub, "play")) {
+    uint16_t id;
+    if (argc != 3 || !parse_u16(argv[2], &id) || id > 255) { CON.println(F("usage: song play ID")); return 1; }
+    int16_t r = music_play((uint8_t)id, hal_millis());
+    if (r <= 0) { print_sched_err((int8_t)r, 0); return 1; }
+    CON.print(F("PLAY ")); CON.println(id);
+    return 0;
+  }
+  if (!strcmp(sub, "next") || !strcmp(sub, "prev")) {
+    uint8_t base = st.live ? st.song : music_last();
+    uint8_t id = sub[0] == 'n' ? (uint8_t)(base % n + 1) : (uint8_t)(base <= 1 ? n : base - 1);
+    int16_t r = music_play(id, hal_millis());
+    if (r <= 0) { print_sched_err((int8_t)r, 0); return 1; }
+    CON.print(F("PLAY ")); CON.println(id);
+    return 0;
+  }
+  if (!strcmp(sub, "stop")) { CON.println(music_stop() ? F("STOPPED") : F("NOT PLAYING")); return 0; }
+  if (!strcmp(sub, "pause") || !strcmp(sub, "resume")) {
+    if (!st.live) { CON.println(F("NOT PLAYING")); return 1; }
+    int8_t r = sub[0] == 'p' ? sched_pause(st.pid) : sched_resume(st.pid, hal_millis());
+    if (r != SCHED_OK) { print_sched_err(r, st.pid); return 1; }
+    CON.println(sub[0] == 'p' ? F("PAUSED") : F("RESUMED"));
+    return 0;
+  }
+  if (!strcmp(sub, "status")) {
+    if (!st.song) { CON.println(F("NO SONG YET")); return 0; }
+    const SongInfo* sg = music_song(st.song - 1);
+    CON.print(F("SONG ")); CON.print(st.song); CON.print(' ');
+    CON.println((const __FlashStringHelper*)pgm_read_word(&sg->name));
+    if (!st.live) { CON.println(F("STOPPED")); return 0; }
+    CON.print(st.state == TS_PAUSED ? F("PAUSED") : F("PLAYING")); CON.print(F(" PID ")); CON.println(st.pid);
+    CON.print(F("NOTE ")); CON.print(st.note); CON.print('/'); CON.println(st.count);
+    return 0;
+  }
+  CON.println((const __FlashStringHelper*)usage);
+  return 1;
+}
+#endif
 
 #if ADIOS_DEBUG
 // Diagnostic probes (debug builds only): bounds-checked access through a handle, as the shell.
@@ -616,6 +684,9 @@ DEFSTR(lcd,     "lcd",     LCD_USAGE,                                          "
 DEFSTR(alloc,   "alloc",   "alloc SIZE: allocate pool memory (1-256 B), prints a handle", "alloc:get mem")
 DEFSTR(free,    "free",    "free ID: release a handle you own",               "free:release")
 DEFSTR(blocks,  "blocks",  "show the 8 pool blocks, owners and a structure check", "blocks:pool map")
+#if ADIOS_MUSIC
+DEFSTR(song,    "song",    "song [list|play ID|stop|pause|resume|next|prev|status]; no argument opens the selector", "song:music")
+#endif
 DEFSTR(ps,      "ps",      "list all tasks (including ended ones)",           "ps:tasks")
 DEFSTR(jobs,    "jobs",    "list tasks that have not ended",                  "jobs:live tasks")
 DEFSTR(run,     "run",     "run count [ms] | timer SEC | led red|green [ms]"
@@ -657,6 +728,9 @@ static const Cmd cmds[] PROGMEM = {
   { n_alloc,   cmd_alloc,   h_alloc,   nullptr,     s_alloc   },
   { n_free,    cmd_free,    h_free,    nullptr,     s_free    },
   { n_blocks,  nullptr,     h_blocks,  gen_blocks,  s_blocks  },
+#if ADIOS_MUSIC
+  { n_song,    cmd_song,    h_song,    nullptr,     s_song    },
+#endif
   { n_ps,      nullptr,     h_ps,      gen_ps,      s_ps      },
   { n_jobs,    nullptr,     h_jobs,    gen_jobs,    s_jobs    },
   { n_run,     cmd_run,     h_run,     nullptr,     s_run     },

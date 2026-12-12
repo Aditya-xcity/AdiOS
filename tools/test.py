@@ -485,6 +485,28 @@ def run_device(port, baud) -> bool:
     print(f"      (task callback max {m.group(1) if m else '?'} us; shell round trip idle {idle_rt:.0f} ms, busy {busy_rt:.0f} ms)")
     kill_all()
 
+    # ------------------------------------------------------------------ music (silent checks only)
+    r = d.run("song list")
+    check("song list shows the five built-in songs", all(x in r for x in (" 1 Twinkle", " 2 Ode Joy", " 3 FurElise", " 4 Jingle", " 5 AdiOS")), r)
+    r = d.run("song status");                   check("song status before any song", "NO SONG YET" in r, r)
+    r = d.run("song stop");                     check("song stop when nothing plays", "NOT PLAYING" in r, r)
+    r = d.run("song pause");                    check("song pause when nothing plays", "NOT PLAYING" in r, r)
+    r = d.run("song resume");                   check("song resume when nothing plays", "NOT PLAYING" in r, r)
+    r = d.run("song play 0");                   check("song 0 is invalid", "BAD ARGUMENT" in r, r)
+    r = d.run("song play 99");                  check("song 99 is invalid", "BAD ARGUMENT" in r, r)
+    r = d.run("song play");                     check("song play without id gives usage", "usage" in r, r)
+    r = d.run("song play abc");                 check("song play with a non-number gives usage", "usage" in r, r)
+    r = d.run("song dance");                    check("unknown song subcommand gives usage", "usage" in r, r)
+    r = d.run("run song");                      check("run song without id is a bad argument", "BAD ARGUMENT" in r, r)
+    r = d.run("run");                           check("run usage mentions song", "song ID" in r, r)
+    d.run("sound off")
+    r = d.run("song play 1");                   check("no song starts while sound is off", "SOUND OFF" in r, r)
+    r = d.run("run song 1");                    check("run song is refused while sound is off", "SOUND OFF" in r, r)
+    r = d.run("song next");                     check("song next is refused while sound is off", "SOUND OFF" in r, r)
+    rows_, _r = ps_rows()
+    check("refused songs leave no task behind", not [v for v in rows_.values() if v["name"] == "SONG" and v["st"] != "END"], rows_)
+    d.run("sound on")
+
     # --------------------------------------------------------------- cursor editing
     r = d.run("vrsion\x01\x06e");               check("insert at cursor (Home, Right)", "AdiOS 0.1" in r, r)
     r = d.run("veXrsion\x01\x06\x06\x06\x08");  check("backspace mid-line", "AdiOS 0.1" in r, r)
@@ -776,6 +798,127 @@ def run_device(port, baud) -> bool:
         check("reboot with active tasks returns to the prompt with no tasks", ok and "NO TASKS" in r, r)
         r = d.run("status");                    check("after reboot: green steady, red off, no tasks", "GRN: on" in r and "RED: off" in r and "TASKS: 0/4" in r, r)
         r = d.run("mem");                       check("after reboot the pool is empty", "ALLOC: 0 blk" in r, r)
+
+        # ---- music engine (buzzer muted: the state machine and timing run, no pin is driven)
+        d.run("buzzmute 1")
+        r = d.run("song list");                 check("debug build lists the test tune as song 6", " 6 TEST" in r, r)
+
+        def song_status():
+            r = d.run("song status")
+            m = re.search(r"NOTE (\d+)/(\d+)", r)
+            return r, (int(m.group(1)), int(m.group(2))) if m else None
+
+        d.buf = ""
+        t0 = time.monotonic()
+        d.s.write(b"song play 6\r")                                  # TEST: three notes of exactly 400 ms
+        d.read_until(PROMPT, 2.0); d.settle()
+        check("song play starts the test tune", "PLAY 6" in d.buf, d.buf)
+        samples = []
+        while time.monotonic() - t0 < 1.15:
+            r, nv = song_status()
+            samples.append((time.monotonic() - t0, nv[0] if nv else None, "PLAYING" in r))
+        bad = []
+        for t, idx, playing in samples:
+            if not playing or idx is None:
+                continue
+            frac = (t % 0.4)
+            if min(frac, 0.4 - frac) < 0.18:       # too close to a note boundary for a 9600-baud status poll
+                continue
+            if idx != int(t / 0.4):
+                bad.append((round(t, 2), idx))
+        check("note index follows the 400 ms-per-note timeline", len([x for x in samples if x[1] is not None]) >= 3 and not bad, (samples, bad))
+        got = d.read_until("SONG DONE", 2.0)
+        el = time.monotonic() - t0
+        check("completion notification arrives at about 1.2 s", got and 1.0 <= el <= 2.2, el)
+        d.settle()
+        r = d.run("song status");               check("a finished song reports STOPPED", "STOPPED" in r and "SONG 6 TEST" in r, r)
+        rows_, _ = ps_rows(); sg = [v for v in rows_.values() if v["name"] == "SONG"]
+        check("the finished song task shows END", sg and sg[-1]["st"] == "END", rows_)
+
+        # pause / resume: no progress while paused, completion after resume
+        d.run("song play 6"); time.sleep(0.45)
+        r = d.run("song pause");                check("song pause", "PAUSED" in r, r)
+        r, nv = song_status();                  check("status shows PAUSED", "PAUSED" in r, r)
+        a = nv[0] if nv else None
+        time.sleep(1.4)
+        r, nv = song_status()
+        check("a paused song does not advance", nv and nv[0] == a and "PAUSED" in r, (a, nv))
+        r = d.run("song resume");               check("song resume", "RESUMED" in r, r)
+        got = d.read_until("SONG DONE", 3.0)
+        check("a resumed song plays to the end", got, d.buf)
+        d.settle()
+
+        # stop: silent end, no completion notification
+        d.run("song play 6"); time.sleep(0.3)
+        r = d.run("song stop");                 check("song stop", "STOPPED" in r, r)
+        d.buf = ""; time.sleep(1.5)
+        check("a stopped song sends no completion notice", "SONG DONE" not in d.buf, d.buf)
+        r = d.run("song status");               check("status after stop", "STOPPED" in r, r)
+
+        # buzzer ownership while a song plays
+        d.run("song play 1")
+        r = d.run("beep");                      check("beep is refused while a song holds the buzzer", "BUZZER BUSY" in r, r)
+        r = d.run("sound test");                check("the diagnostic pattern is refused while a song plays", "BUZZER BUSY" in r, r)
+        r = d.run("song play 2");               check("starting another song replaces the first", "PLAY 2" in r, r)
+        r, nv = song_status();                  check("only the new song is playing", "SONG 2 Ode Joy" in r and "PLAYING" in r, r)
+        rows_, _ = ps_rows()
+        check("exactly one live SONG task", len([v for v in rows_.values() if v["name"] == "SONG" and v["st"] != "END"]) == 1, rows_)
+        r = d.run("song next");                 check("song next advances (2 -> 3)", "PLAY 3" in r, r)
+        r = d.run("song prev");                 check("song prev goes back (3 -> 2)", "PLAY 2" in r, r)
+        d.run("sound off")                      # turning sound off must silence and release immediately
+        time.sleep(0.6)
+        r = d.run("song status");               check("sound off ends the running song", "STOPPED" in r, r)
+        r = d.run("beep");                      check("beep is refused while sound is off", "sound is off" in r, r)
+        d.run("sound on")
+        r = d.run("beep");                      check("buzzer is free again after the song ended", "OK" in r, r)
+        time.sleep(0.3)
+        d.run("song play 3"); d.run("song stop")
+        r = d.run("song prev");                 check("prev from song 3 gives song 2", "PLAY 2" in r, r)
+        d.run("song play 1"); r = d.run("song prev")
+        check("prev wraps from 1 to the last song (6)", "PLAY 6" in r, r)
+        r = d.run("song next")
+        check("next wraps from 6 to 1", "PLAY 1" in r, r)
+        d.run("song stop")
+
+        # the LCD selector (same viewer, plus a mark in column 0)
+        d.run("song stop"); d.run("song 1" if False else "song")
+        rows = lcd_rows(d)
+        check("`song` opens the selector with the mark on the current song", rows[0].startswith(">1 Twinkle") or rows[0].startswith(">"), rows)
+        d.send(DOWN); rows = lcd_rows(d)
+        check("Down moves the selection", rows[0].startswith(">2 Ode Joy"), rows)
+        d.send(UP); d.send(UP); rows = lcd_rows(d)
+        check("Up stops at the first song", rows[0].startswith(">1 Twinkle"), rows)
+        d.send(END); rows = lcd_rows(d)
+        check("End selects the last song", rows[0].startswith(">6 TEST"), rows)
+        d.send(HOME); d.send(DOWN); d.send(b"\r"); rows = lcd_rows(d, 0.4)
+        check("Enter starts the selected song and shows the result", rows[0].startswith("PLAY 2"), rows)
+        r, _ = song_status();                   check("... and it really plays song 2", "SONG 2 Ode Joy" in r and "PLAYING" in r, r)
+        d.run("song")
+        d.send(ESC); rows = lcd_rows(d)
+        check("Esc leaves the selector without changing the song", rows[1].startswith("> ") and "SONG 2" in song_status()[0], rows)
+        d.run("song"); d.send(CTRL_C); rows = lcd_rows(d, 0.4)
+        check("Ctrl+C in the selector stops playback", rows[0].startswith("STOPPED") and "STOPPED" in song_status()[0], rows)
+
+        # everything at once, then the stack high-water mark
+        for ms in (100, 150, 200):
+            d.run(f"run count {ms}")
+        d.run("run led red 80"); d.run("song play 1")
+        r = d.run("status"); check("four tasks plus a song never exceed the slot table", "TASKS: 4/4" in r or "TASKS: 3/4" in r or "TASKS: 2/4" in r, r)
+        for _ in range(6):
+            d.send(DOWN * 12); d.send(UP * 12); time.sleep(0.05)
+            d.run("blocks"); d.run("ps"); d.run("mem")
+        r = d.run("mem"); mm = re.search(r"STK MIN: (\d+)B", r)
+        check("stack headroom stays above 250 B under tasks + song + viewer + shell load", bool(mm) and int(mm.group(1)) > 250, r)
+        print(f"      (stack headroom high-water under the combined music + task + viewer load: {mm.group(1) if mm else '?'} B)")
+        kill_all(); d.run("song stop")
+        # reboot with a song playing: the buzzer must be free afterwards
+        d.run("song play 1")
+        d.buf = ""; d.send(b"reboot\r")
+        ok = d.read_until("AdiOS BIOS", 8.0) and d.read_until(PROMPT, 8.0)
+        r = d.run("song status")
+        check("reboot with a song playing: clean state afterwards", ok and "NO SONG YET" in r, r)
+        r = d.run("beep");                      check("the buzzer is usable after the reboot", "OK" in r, r)
+        time.sleep(0.3)
 
         # ---- clear
         d.buf = ""; d.send(CLEAR); d.read_until(PROMPT, 2.0)

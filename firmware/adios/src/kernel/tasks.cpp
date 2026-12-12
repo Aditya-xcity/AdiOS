@@ -94,7 +94,7 @@ static const TaskOps task_ops[TT_NTYPES] PROGMEM = {
   { timer_run, timer_start, nullptr,  nullptr, nullptr, timer_info, n_timer },
   { led_run,   led_start,   led_stop, nullptr, nullptr, led_info,   n_led   },
 #if ADIOS_MUSIC
-  { music_run, music_start, music_stop, music_pause, music_resume, music_info, n_song },
+  { music_run, music_start, music_stop_hook, music_pause, music_resume, music_info, n_song },
 #endif
 };
 

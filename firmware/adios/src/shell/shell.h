@@ -30,6 +30,8 @@ void shell_alerts_set(bool on);
 enum { NOTE_TIMER_DONE = 0, NOTE_SONG_DONE, NOTE_COUNT };
 void shell_notify(uint8_t pid, uint8_t code);
 
+void commands_print_sched_error(int8_t r);          // shared message text for task/song start errors
+
 // commands.cpp
 #define CMD_UNKNOWN 127
 int8_t commands_dispatch(uint8_t argc, char** argv);   // 0 = ok, CMD_UNKNOWN = no such command

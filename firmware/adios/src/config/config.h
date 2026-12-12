@@ -19,7 +19,7 @@
 
 // Optional features (compile-time). Music: scheduler-backed melody player (`song` command).
 #ifndef ADIOS_MUSIC
-#define ADIOS_MUSIC 0
+#define ADIOS_MUSIC 1
 #endif
 
 // ---- Default behaviour: quiet. Overridable at runtime (`alerts`, `sound`). ----

@@ -28,6 +28,9 @@ void     display_input_event(void);          // entry-mode key: redraw, dismiss 
 // Viewer.
 bool     display_view_active(void);
 bool     display_view_open(void);            // false if there is no output to view
+void     display_select_next(uint8_t start); // the viewer that opens after this command is a selector, starting at item `start`
+bool     display_view_selecting(void);
+uint8_t  display_view_top(void);             // the selected item while selecting (row 0)
 void     display_view_key(ViewKey k);
 void     display_view_close(void);
 

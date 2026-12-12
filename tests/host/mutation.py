@@ -4,8 +4,10 @@ cannot detect that bug. The real sources are never modified.
 
     python tests\\host\\mutation.py            # all mutants
 """
+import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -67,6 +69,47 @@ MUTANTS = [
      "  cur = t;                                               // services used by start() are charged to the new task" + NL, ""),
     ("test_sched.cpp", "kernel/sched.cpp", "sleep deadline off by one",
      "t->wake = now + ms;", "t->wake = now + ms + 1;"),
+    # ---- music ----
+    ("test_music.cpp", "kernel/music_core.cpp", "wrong frequency in the table",
+     "415, 440, 466", "415, 450, 466"),
+    ("test_music.cpp", "kernel/music_core.cpp", "wrong duration table",
+     "{ 1, 2, 3, 4, 6, 8, 12, 16 }", "{ 1, 2, 3, 4, 6, 8, 12, 15 }"),
+    ("test_music.cpp", "kernel/music_core.cpp", "gap not clamped",
+     "if (gap > 50) gap = 50;", ""),
+    ("test_music.cpp", "kernel/music_core.cpp", "rests get a gap too",
+     "if (pitch != 0) {", "if (1) {"),
+    ("test_music.cpp", "kernel/music.cpp", "note timing drifts (relative to call time)",
+     "t->wake += sound_ms;", "t->wake = now + sound_ms;"),
+    ("test_music.cpp", "kernel/music.cpp", "gap timing drifts",
+     "t->wake += gap_ms;", "t->wake = now + gap_ms;"),
+    ("test_music.cpp", "kernel/music.cpp", "resume does not restart the timeline",
+     "  t->wake = now;                                           // timeline restarts; the current note plays again from its start" + NL, ""),
+    ("test_music.cpp", "kernel/music.cpp", "resume does not replay the note",
+     "from its start" + NL + "  t->u[2] = 0;" + NL, "from its start" + NL),
+    ("test_music.cpp", "kernel/music.cpp", "stop hook does not release the buzzer",
+     "void music_stop_hook(Tcb* t) { buzzer_release(t->pid); }", "void music_stop_hook(Tcb* t) { (void)t; }"),
+    ("test_music.cpp", "kernel/music.cpp", "pause does not silence the buzzer",
+     "void music_pause(Tcb* t) { buzzer_note(t->pid, 0); }", "void music_pause(Tcb* t) { (void)t; }"),
+    ("test_music.cpp", "kernel/music.cpp", "lost buzzer is ignored",
+     "if (sys_tone(music_freq(pitch)) < 0) { sys_exit(); return; }", "sys_tone(music_freq(pitch));"),
+    ("test_music.cpp", "kernel/music.cpp", "no completion notification",
+     "    sys_notify(NOTE_SONG_DONE);" + NL, ""),
+    ("test_music.cpp", "kernel/music.cpp", "song id upper bound not checked",
+     "if (id < 1 || id > music_song_count()) return SCHED_E_ARG;", "if (id < 1) return SCHED_E_ARG;"),
+    ("test_music.cpp", "kernel/music.cpp", "sound-off check removed",
+     "  if (!buzzer_enabled()) return SCHED_E_OFF;" + NL, ""),
+    ("test_music.cpp", "kernel/music.cpp", "buzzer claim result ignored",
+     "if (sys_tone(0) < 0) return SCHED_E_BUSY;", "sys_tone(0);"),
+    ("test_music.cpp", "kernel/music.cpp", "a new song does not stop the old one",
+     "  music_stop();                                            // one buzzer: a new song replaces the old one" + NL, ""),
+    ("test_music.cpp", "kernel/songs.cpp", "transcription typo: Fur Elise duration",
+     "N(B4,U2),N(R,U1),N(E4,U1),N(GS4,U1),N(B4,U1),", "N(B4,U2),N(R,U1),N(E4,U1),N(GS4,U2),N(B4,U1),"),
+    ("test_music.cpp", "kernel/songs.cpp", "transcription typo: Ode to Joy final note",
+     "N(D4,U6),N(C4,U2),N(C4,U8),", "N(D4,U6),N(C4,U2),N(D4,U8),"),
+    ("test_music.cpp", "kernel/songs.cpp", "transcription typo: Twinkle opening",
+     "N(C4,U4),N(C4,U4),N(G4,U4),N(G4,U4),", "N(C4,U4),N(C4,U4),N(F4,U4),N(G4,U4),"),
+    ("test_music.cpp", "kernel/songs.cpp", "transcription typo: Jingle Bells bar length",
+     "N(G4,U4),N(G4,U4),N(F4,U4),N(D4,U4),  N(C4,U16),", "N(G4,U4),N(G4,U4),N(F4,U4),N(D4,U8),  N(C4,U16),"),
 ]
 
 
@@ -98,13 +141,17 @@ def build_and_run(test_name, mutated_root, extra_defs):
 
 
 def main():
-    shutil.rmtree(WORK, ignore_errors=True)
+    def _unlock(func, path, _exc):
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    shutil.rmtree(WORK, onerror=_unlock) if WORK.exists() else None
     WORK.mkdir(parents=True)
     survived = 0
     for n, (test, src, desc, old, new) in enumerate(MUTANTS, 1):
         mroot = WORK / f"m{n}"
         shutil.copytree(SRC, mroot)
         p = mroot / src
+        os.chmod(p, stat.S_IWRITE)
         text = p.read_text()
         if old not in text:
             print(f"[BAD MUTANT] #{n} {desc}: pattern not found in {src}")
