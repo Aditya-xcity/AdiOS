@@ -112,9 +112,9 @@ MUTANTS = [
      "N(G4,U4),N(G4,U4),N(F4,U4),N(D4,U4),  N(C4,U16),", "N(G4,U4),N(G4,U4),N(F4,U4),N(D4,U8),  N(C4,U16),"),
     # ---- virtual memory ----
     ("test_vm.cpp", "kernel/vm.cpp", "FIFO refreshes the age on a hit (behaves like LRU)",
-     "if (vm.policy == VM_LRU) make_newest((uint8_t)slot, vm.f[slot].age);", "make_newest((uint8_t)slot, vm.f[slot].age);"),
+     "if (vm.policy == VM_LRU && vm.f[slot].age) make_newest((uint8_t)slot, vm.f[slot].age);", "if (vm.f[slot].age) make_newest((uint8_t)slot, vm.f[slot].age);"),
     ("test_vm.cpp", "kernel/vm.cpp", "LRU never refreshes on a hit (behaves like FIFO)",
-     "if (vm.policy == VM_LRU) make_newest((uint8_t)slot, vm.f[slot].age);", "if (0) make_newest((uint8_t)slot, vm.f[slot].age);"),
+     "if (vm.policy == VM_LRU && vm.f[slot].age) make_newest((uint8_t)slot, vm.f[slot].age);", "if (0) make_newest((uint8_t)slot, vm.f[slot].age);"),
     ("test_vm.cpp", "kernel/vm.cpp", "writes do not mark the frame dirty",
      "      vm.f[slot].flags |= FL_DIRTY;" + NL, ""),
     ("test_vm.cpp", "kernel/vm.cpp", "dirty frames evicted without write-back (data loss)",
