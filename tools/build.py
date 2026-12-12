@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from _common import BUILD_DIR, SKETCHES, add_common_args, arduino_cli
+from _common import BUILD_DIR, ROOT, SKETCHES, add_common_args, arduino_cli
 
 
 def build_dir_for(sketch: str, debug: bool):
@@ -23,6 +23,8 @@ def build(sketch: str, fqbn: str, debug: bool = False) -> int:
     cmd = [arduino_cli(), "compile", "--fqbn", fqbn, "--warnings", "more",
            "--build-path", str(out_dir)]
     cpp_flags = SIZE_FLAGS + (" -DADIOS_DEBUG=1" if debug else "")
+    if sketch == "linktest":                      # the spike reuses the production LCD driver
+        cpp_flags += " -I" + str(ROOT / "firmware" / "adios" / "src").replace("\\", "/")
     cmd += ["--build-property", f"compiler.c.extra_flags={SIZE_FLAGS}",
             "--build-property", f"compiler.cpp.extra_flags={cpp_flags}",
             "--build-property", f"compiler.c.elf.extra_flags={SIZE_FLAGS}"]

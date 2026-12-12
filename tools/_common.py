@@ -11,6 +11,7 @@ DEFAULT_BAUD = 9600
 SKETCHES = {
     "adios": ROOT / "firmware" / "adios",
     "diagnostics": ROOT / "firmware" / "diagnostics",
+    "linktest": ROOT / "firmware" / "linktest",   # phase 1.2 spike, not part of AdiOS
 }
 BUILD_DIR = ROOT / "build"
 
