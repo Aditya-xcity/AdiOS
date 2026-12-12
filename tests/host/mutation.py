@@ -15,14 +15,16 @@ SRC = ROOT / "firmware" / "adios" / "src"
 TESTS = ROOT / "tests" / "host"
 WORK = ROOT / "build" / "mut"
 
+NL = "\n"
 # (test file, source file relative to src, description, old text, new text)
 MUTANTS = [
+    # ---- allocator ----
     ("test_pool.cpp", "kernel/pool.cpp", "double-free detection removed",
      "if (!(used_mask & bit(i))) return POOL_E_DOUBLE;", ""),
     ("test_pool.cpp", "kernel/pool.cpp", "ownership check removed",
      "if (owner_of[i] != owner) return POOL_E_OWNER;", ""),
-    ("test_pool.cpp", "kernel/pool.cpp", "allocation size bound off by one",
-     "n > size - off) return POOL_E_RANGE;\n  memcpy(dst", "n > size - off + 1) return POOL_E_RANGE;\n  memcpy(dst"),
+    ("test_pool.cpp", "kernel/pool.cpp", "read bound off by one",
+     "n > size - off) return POOL_E_RANGE;" + NL + "  memcpy(dst", "n > size - off + 1) return POOL_E_RANGE;" + NL + "  memcpy(dst"),
     ("test_pool.cpp", "kernel/pool.cpp", "generation not advanced on free",
      "gen_of[i] = (uint8_t)((gen_of[i] + 1) & 7);", ""),
     ("test_pool.cpp", "kernel/pool.cpp", "memory not zeroed on allocation",
@@ -37,6 +39,34 @@ MUTANTS = [
      "|| gen_of[i] != g) return POOL_E_HANDLE;", ") return POOL_E_HANDLE;"),
     ("test_pool.cpp", "kernel/pool.cpp", "allocator ignores contiguity",
      "if (used_mask & bit((uint8_t)(i + k))) { ok = 0; break; }", "if (k == 0 && (used_mask & bit(i))) { ok = 0; break; }"),
+    # ---- scheduler ----
+    ("test_sched.cpp", "kernel/sched.cpp", "rollover-unsafe deadline compare",
+     "return (int32_t)(now - deadline) >= 0;", "return now >= deadline;"),
+    ("test_sched.cpp", "kernel/sched.cpp", "resume ignores that the task was sleeping",
+     "t->state = (t->flags & F_WASWAIT) ? TS_WAITING : TS_READY;", "t->state = TS_READY;"),
+    ("test_sched.cpp", "kernel/sched.cpp", "task memory not released on termination",
+     "  pool_free_owner(t->pid);                               // task-owned memory always goes back" + NL, ""),
+    ("test_sched.cpp", "kernel/sched.cpp", "round robin always starts at slot 0",
+     "uint8_t i = (uint8_t)((last + k) % SCHED_SLOTS);", "uint8_t i = (uint8_t)((k - 1) % SCHED_SLOTS);"),
+    ("test_sched.cpp", "kernel/sched.cpp", "paused tasks still run",
+     "if (t->state != TS_READY) continue;                  // PAUSED / TERMINATED never run",
+     "if (t->state != TS_READY && t->state != TS_PAUSED) continue;"),
+    ("test_sched.cpp", "kernel/sched.cpp", "overrun protection disabled",
+     "if (clock_us && dt > SCHED_OVERRUN_US) {", "if (0) {"),
+    ("test_sched.cpp", "kernel/sched.cpp", "failed start leaks the task's memory",
+     "  if (r != SCHED_OK) {" + NL + "    pool_free_owner(pid);" + NL, "  if (r != SCHED_OK) {" + NL),
+    ("test_sched.cpp", "kernel/sched.cpp", "periodic sleep bursts to catch up",
+     "if (reached(now, next)) next = now + period_ms;", ""),
+    ("test_sched.cpp", "kernel/sched.cpp", "stop hook not called on termination",
+     "if (stop) stop(t);", ""),
+    ("test_sched.cpp", "kernel/sched.cpp", "finished slots are never reused",
+     "if (tcb[i].state == TS_TERMINATED) t = &tcb[i];", "if (0) t = &tcb[i];"),
+    ("test_sched.cpp", "kernel/sched.cpp", "pid collision allowed",
+     "if (!pid_used(p)) return p;", "return p;"),
+    ("test_sched.cpp", "kernel/sched.cpp", "start() not charged to the new task",
+     "  cur = t;                                               // services used by start() are charged to the new task" + NL, ""),
+    ("test_sched.cpp", "kernel/sched.cpp", "sleep deadline off by one",
+     "t->wake = now + ms;", "t->wake = now + ms + 1;"),
 ]
 
 
@@ -81,18 +111,19 @@ def main():
             survived += 1
             continue
         p.write_text(text.replace(old, new, 1))
-        # baseline sanity: the unmodified copy must pass (done once below)
         status, out = build_and_run(test, mroot, [])
         killed = status in ("fail", "build-error")
         print(f"[{'killed' if killed else 'SURVIVED'}] #{n:2d} {desc}  ({status})")
         if not killed:
             survived += 1
-    # control: unmodified copy must pass, otherwise "killed" above would be meaningless
+    # controls: the unmodified copy must pass every test, otherwise "killed" would be meaningless
     clean = WORK / "clean"
     shutil.copytree(SRC, clean)
-    status, _ = build_and_run("test_pool.cpp", clean, [])
-    print(f"control (unmodified sources): {status}")
-    ok = status == "pass" and survived == 0
+    ok = survived == 0
+    for tname in sorted({m[0] for m in MUTANTS}):
+        status, _ = build_and_run(tname, clean, [])
+        print(f"control {tname} (unmodified sources): {status}")
+        ok = ok and status == "pass"
     print(f"{len(MUTANTS) - survived}/{len(MUTANTS)} mutants killed")
     return 0 if ok else 1
 

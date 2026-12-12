@@ -15,6 +15,7 @@ void    hal_console_capture(bool on);              // mirror bytes to the sink w
 
 // ---- time (millis() is Timer0 overflow ISR driven; Timer0 is owned by the core) ----
 uint32_t hal_millis(void);
+uint32_t hal_micros(void);
 static inline bool hal_elapsed(uint32_t start, uint32_t dur) {
   return time_elapsed(hal_millis(), start, dur);
 }

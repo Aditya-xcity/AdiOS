@@ -5,6 +5,7 @@ static uint32_t rem_ms;
 static uint32_t up_s;
 
 uint32_t hal_millis(void) { return millis(); }
+uint32_t hal_micros(void) { return micros(); }
 
 void hal_time_poll(void) {
   uint32_t now = millis();

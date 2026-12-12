@@ -26,6 +26,10 @@ void shell_alerts_set(bool on);
 #define K_DUMP   0x1F   // diagnostic builds only (ADIOS_DEBUG): print the LCD contents
 // 0x1E is reserved for future frame start; ignored.
 
+// Background notifications (serial only, never the LCD, so they cannot disturb the editor or viewer).
+enum { NOTE_TIMER_DONE = 0, NOTE_SONG_DONE, NOTE_COUNT };
+void shell_notify(uint8_t pid, uint8_t code);
+
 // commands.cpp
 #define CMD_UNKNOWN 127
 int8_t commands_dispatch(uint8_t argc, char** argv);   // 0 = ok, CMD_UNKNOWN = no such command

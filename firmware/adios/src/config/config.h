@@ -17,6 +17,11 @@
 #define ADIOS_BUILD_TAG ""
 #endif
 
+// Optional features (compile-time). Music: scheduler-backed melody player (`song` command).
+#ifndef ADIOS_MUSIC
+#define ADIOS_MUSIC 0
+#endif
+
 // ---- Default behaviour: quiet. Overridable at runtime (`alerts`, `sound`). ----
 #define BOOT_SOUND_DEFAULT 0   // 1 = play boot chirp
 #define ALERTS_DEFAULT     0   // 1 = red pulse + error beep on command errors

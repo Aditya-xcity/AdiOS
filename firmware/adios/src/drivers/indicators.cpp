@@ -62,6 +62,13 @@ static bool     bz_enabled = true;
 static bool     bz_tone = true;
 static bool     bz_diag;             // diagnostic pattern forces tone() for the pitched steps
 static bool     bz_playing;
+static uint8_t  bz_owner = BZ_OWNER_NONE;
+#if ADIOS_DEBUG
+static bool     bz_mute;
+#define BZ_HW(x) do { if (!bz_mute) { x; } } while (0)
+#else
+#define BZ_HW(x) x
+#endif
 static const BzStep* bz_cur;
 static uint32_t bz_start;
 static uint16_t bz_ms;
@@ -69,7 +76,8 @@ static uint16_t bz_ms;
 static void bz_stop(void) {
   bz_playing = false;
   bz_diag = false;
-  hal_buzzer_silence();
+  if (bz_owner == BZ_OWNER_PATTERN) bz_owner = BZ_OWNER_NONE;
+  BZ_HW(hal_buzzer_silence());
 }
 
 static void bz_apply(void) {
@@ -78,14 +86,16 @@ static void bz_apply(void) {
   if (ms == 0) { bz_stop(); return; }
   bz_ms = ms;
   bz_start = hal_millis();
-  if (f == 0) hal_buzzer_silence();
-  else if (f == BZ_DC) hal_buzzer_dc(true);
-  else if (bz_tone || bz_diag) hal_buzzer_tone(f);
-  else hal_buzzer_dc(true);
+  if (f == 0) BZ_HW(hal_buzzer_silence());
+  else if (f == BZ_DC) BZ_HW(hal_buzzer_dc(true));
+  else if (bz_tone || bz_diag) BZ_HW(hal_buzzer_tone(f));
+  else BZ_HW(hal_buzzer_dc(true));
 }
 
-void buzzer_play(BuzzPattern p) {
-  if (!bz_enabled) return;
+bool buzzer_play(BuzzPattern p) {
+  if (!bz_enabled) return false;
+  if (bz_owner != BZ_OWNER_NONE && bz_owner != BZ_OWNER_PATTERN) return false;   // a song holds the buzzer
+  bz_owner = BZ_OWNER_PATTERN;
   bz_diag = (p == BZ_DIAG);
   switch (p) {
     case BZ_BOOT:  bz_cur = pat_boot;  break;
@@ -95,9 +105,33 @@ void buzzer_play(BuzzPattern p) {
   }
   bz_playing = true;
   bz_apply();
+  return true;
 }
 
-void buzzer_set_enabled(bool on) { bz_enabled = on; if (!on) bz_stop(); }
+bool buzzer_note(uint8_t who, uint16_t hz) {
+  if (!bz_enabled) return false;
+  if (bz_owner == BZ_OWNER_PATTERN || (bz_owner != BZ_OWNER_NONE && bz_owner != who)) return false;
+  bz_owner = who;
+  if (hz) BZ_HW(hal_buzzer_tone(hz)); else BZ_HW(hal_buzzer_silence());
+  return true;
+}
+
+void buzzer_release(uint8_t who) {
+  if (bz_owner != who) return;
+  bz_owner = BZ_OWNER_NONE;
+  BZ_HW(hal_buzzer_silence());
+}
+
+uint8_t buzzer_owner(void) { return bz_owner; }
+
+#if ADIOS_DEBUG
+void buzzer_test_mute(bool on) { bz_mute = on; if (on) hal_buzzer_silence(); }
+#endif
+
+void buzzer_set_enabled(bool on) {
+  bz_enabled = on;
+  if (!on) { bz_owner = BZ_OWNER_NONE; bz_stop(); }     // sound off silences everything, whoever held it
+}
 bool buzzer_enabled(void)        { return bz_enabled; }
 void buzzer_set_tone_mode(bool t) { bz_stop(); bz_tone = t; }
 bool buzzer_tone_mode(void)      { return bz_tone; }

@@ -4,6 +4,7 @@
 #include "../drivers/display.h"
 #include "../utils/tokenize.h"
 #include <string.h>
+#include <avr/pgmspace.h>
 
 #define CON (hal_console())
 
@@ -39,6 +40,20 @@ static void redraw_line(void) {          // prompt + text, cursor back at its po
   prompt();
   for (uint8_t i = 0; i < len; i++) CON.write(line[i]);
   for (uint8_t i = cur; i < len; i++) CON.write('\b');
+}
+
+static const char note_timer[] PROGMEM = "TIMER DONE";
+static const char note_song[]  PROGMEM = "SONG DONE";
+static const char* const notes[NOTE_COUNT] PROGMEM = { note_timer, note_song };
+
+// Prints on the serial console only (output capture is off outside commands), then restores the
+// prompt and the half-typed line so the user's editing is not lost.
+void shell_notify(uint8_t pid, uint8_t code) {
+  if (code >= NOTE_COUNT) return;
+  CON.println();
+  CON.print('['); CON.print(pid); CON.print(F("] "));
+  CON.println((const __FlashStringHelper*)pgm_read_word(&notes[code]));
+  redraw_line();
 }
 
 static void insert_char(char c) {

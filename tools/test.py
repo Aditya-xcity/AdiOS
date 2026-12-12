@@ -147,10 +147,24 @@ class Dev:
                     return True
         return False
 
+    def settle(self, quiet=0.05):
+        """Keep reading until nothing arrives for `quiet` seconds (a background notification may follow)."""
+        end = time.monotonic() + quiet
+        old = self.s.timeout
+        self.s.timeout = 0.01
+        while time.monotonic() < end:
+            d = self.s.read(256)
+            if d:
+                self.buf += d.decode("ascii", "replace")
+                end = time.monotonic() + quiet
+        self.s.timeout = old
+
     def run(self, text, timeout=3.0, eol="\r"):
         self.buf = ""
         self.s.write((text + eol).encode("latin-1"))
         ok = self.read_until(PROMPT, timeout)
+        if ok:
+            self.settle()
         return self.buf if ok else self.buf + "<<NO PROMPT>>"
 
     def send(self, data):
@@ -277,9 +291,14 @@ def run_device(port, baud) -> bool:
     r = d.run("led red off");                   check("manual red off", "LED RED OFF" in r, r)
 
     # ------------------------------------------------------------------ buzzer diagnostic
-    r = d.run("sound test");                    check("sound test runs", "440 880 1320 DC" in r, r)
-    time.sleep(3.3)                                  # the pattern lasts ~3.4 s; wait it out silently
     r = d.run("sound");                         check("sound usage lists test", "test" in r, r)
+    if debug:
+        d.run("buzzmute 1")                          # run the pattern engine without driving the pin
+        r = d.run("sound test");                    check("sound test runs (muted: no audible output)", "440 880 1320 DC" in r, r)
+        r = d.run("beep");                          check("a new beep pattern replaces the running one (patterns share one owner)", "OK" in r, r)
+        time.sleep(3.6)
+        r = d.run("beep");                          check("beep works again after the pattern ended", "OK" in r, r)
+        time.sleep(0.3)
 
     # ------------------------------------------------------------------ allocator
     def handle_of(r):
@@ -316,6 +335,155 @@ def run_device(port, baud) -> bool:
     for hh in (ha, hc, hd):
         d.run(f"free {hh}")
     r = d.run("mem");                           check("everything freed: pool empty again", "ALLOC: 0 blk" in r, r)
+
+    # ------------------------------------------------------------ scheduler and tasks (both builds)
+    def pid_of(r):
+        m = re.search(r"PID (\d+)", r)
+        return int(m.group(1)) if m else None
+
+    def ps_rows():
+        r = d.run("ps")
+        rows = {}
+        for ln in output_lines(r):
+            m = re.match(r"^(\d\d) (\w+)\s+(\w{3}) (\w+)(?: n=(\d+)| left=(\d+)s| (red|green)| note (\d+))?", ln)
+            if m:
+                val = next((int(x) for x in (m.group(5), m.group(6), m.group(8)) if x is not None), None)
+                rows[int(m.group(1))] = dict(name=m.group(2), st=m.group(3), word=m.group(4), val=val, led=m.group(7))
+        return rows, r
+
+    def kill_all():
+        rows, _ = ps_rows()
+        for pid, row in rows.items():
+            if row["st"] != "END":
+                d.run(f"kill {pid}")
+
+    r = d.run("ps");                            check("ps with no tasks", "NO TASKS" in r, r)
+    r = d.run("jobs");                          check("jobs with no tasks", "NO TASKS" in r, r)
+    r = d.run("run");                           check("run without arguments gives usage", "usage" in r, r)
+    r = d.run("run bogus");                     check("unknown task type", "BAD TASK" in r, r)
+    r = d.run("run timer");                     check("timer needs seconds", "BAD ARGUMENT" in r, r)
+    r = d.run("run timer 0");                   check("timer of 0 s rejected", "BAD ARGUMENT" in r, r)
+    r = d.run("run count 50");                  check("counter period below 100 ms rejected", "BAD ARGUMENT" in r, r)
+    r = d.run("run led purple");                check("led task needs red|green", "BAD ARGUMENT" in r, r)
+    r = d.run("run led red 10");                check("led period below 50 ms rejected", "BAD ARGUMENT" in r, r)
+    rows, r = ps_rows();                        check("failed run commands leave no task behind", not rows, r)
+
+    # --- counter: advances without blocking the shell; value measured against wall-clock time
+    r = d.run("run count 200"); p1 = pid_of(r)
+    check("run count starts the first task with pid 1 (failed starts burn no pids)", p1 == 1 and "COUNT" in r, r)
+    rows, _ = ps_rows(); n1 = rows[p1]["val"]; t1 = time.monotonic()
+    time.sleep(1.5)
+    rows, _ = ps_rows(); n2 = rows[p1]["val"]; t2 = time.monotonic()
+    expect = (t2 - t1) / 0.2
+    check("counter advances at its configured 200 ms period", abs((n2 - n1) - expect) <= 2.5, (n1, n2, expect))
+    check("task state shown as waiting between ticks", rows[p1]["st"] in ("WAI", "RDY"), rows)
+
+    # --- ownership: the task's counter lives in a pool block owned by that task
+    r = d.run("blocks")
+    m = re.search(rf"B\d T{p1} H(\d+) x1", r)
+    check("blocks shows the counter block owned by the task", m is not None, r)
+    r = d.run(f"free {m.group(1)}" if m else "free 0")
+    check("the shell cannot free a task's memory", f"OWNED BY T{p1}" in r, r)
+
+    # --- pause / resume
+    r = d.run(f"pause {p1}");                   check("pause", f"PAUSED {p1}" in r, r)
+    r = d.run(f"pause {p1}");                   check("pausing twice is refused", "WRONG STATE" in r, r)
+    rows, _ = ps_rows(); a = rows[p1]["val"]
+    check("paused task is shown as PAU", rows[p1]["st"] == "PAU", rows)
+    time.sleep(1.0)
+    rows, _ = ps_rows(); b = rows[p1]["val"]
+    check("a paused counter does not advance", a == b, (a, b))
+    r = d.run(f"resume {p1}");                  check("resume", f"RESUMED {p1}" in r, r)
+    r = d.run(f"resume {p1}");                  check("resuming a running task is refused", "WRONG STATE" in r, r)
+    time.sleep(1.0)
+    rows, _ = ps_rows(); c = rows[p1]["val"]
+    check("the counter advances again after resume", c - b >= 3, (b, c))
+
+    # --- kill: resources released, state visible, repeat kills refused
+    r = d.run(f"kill {p1}");                    check("kill", f"KILLED {p1}" in r, r)
+    r = d.run("blocks");                        check("killing a task frees its memory", f"T{p1}" not in r and "B0 free" in r, r)
+    rows, _ = ps_rows();                        check("ended task stays visible as END", rows[p1]["st"] == "END", rows)
+    r = d.run("jobs");                          check("jobs hides ended tasks", f"{p1:02d} COUNT" not in r, r)
+    r = d.run(f"kill {p1}");                    check("killing an ended task is refused", "WRONG STATE" in r, r)
+    r = d.run(f"pause {p1}");                   check("pausing an ended task is refused", "WRONG STATE" in r, r)
+    r = d.run("kill 99");                       check("killing an unknown pid", "NO TASK 99" in r, r)
+    r = d.run("kill");                          check("kill without a pid gives usage", "usage" in r, r)
+    r = d.run("kill abc");                      check("kill with a non-number gives usage", "usage" in r, r)
+
+    # --- fairness: three counters with different periods, counts checked against wall-clock time
+    kill_all()
+    pids = [pid_of(d.run(f"run count {ms}")) for ms in (250, 500, 1000)]
+    check("three tasks run side by side", all(pids), pids)
+    rows, _ = ps_rows(); base = [rows[x]["val"] for x in pids]; t1 = time.monotonic()
+    time.sleep(6.0)
+    rows, _ = ps_rows(); end = [rows[x]["val"] for x in pids]; t2 = time.monotonic()
+    el = (t2 - t1) * 1000
+    ok = all(abs((e - b) - el / ms) <= 2.5 for e, b, ms in zip(end, base, (250, 500, 1000)))
+    check("each task gets its share: counts match elapsed time / period", ok, (base, end, el))
+
+    # --- slot limit and reuse
+    p4 = pid_of(d.run("run count 1000"))
+    check("fourth task starts", p4 is not None, p4)
+    r = d.run("run count 1000");                check("a fifth task is refused (4 slots)", "NO SLOT" in r, r)
+    r = d.run("blocks");                        check("each counter owns exactly one block", r.count(" x1") == 4, r)
+    d.run(f"kill {pids[0]}")
+    r = d.run("run count 1000");                check("a finished slot is reused", pid_of(r) is not None, r)
+
+    # --- memory exhaustion: task creation fails cleanly and leaks nothing
+    kill_all()
+    r = d.run("alloc 256"); hall = re.search(r"H(\d+)", r).group(1)
+    r = d.run("run count 200");                 check("no memory: task creation fails", "NO MEMORY" in r, r)
+    r = d.run("status");                        check("failed creation leaves no live task", "TASKS: 0/4" in r, r)
+    d.run(f"free {hall}")
+    r = d.run("run count 200");                 check("after the memory is freed the task starts", pid_of(r) is not None, r)
+    kill_all()
+
+    # --- timer: completion notification arrives after the configured time (oracle: 2 s)
+    d.buf = ""
+    t0 = time.monotonic()
+    d.s.write(b"run timer 2\r")
+    d.read_until(PROMPT, 2.0)
+    got = d.read_until("TIMER DONE", 5.0)
+    el = time.monotonic() - t0
+    check("timer notifies on the serial console", got, d.buf)
+    check("timer fires after about 2 s", 1.6 <= el <= 3.0, el)
+    time.sleep(0.3); d.settle()
+    rows, _ = ps_rows()
+    tm = [v for v in rows.values() if v["name"] == "TIMER"]
+    check("a finished timer shows END with 0 left", tm and tm[-1]["st"] == "END" and tm[-1]["val"] == 0, rows)
+
+    # --- LED task: toggles on its own, restores the LED when killed
+    pl = pid_of(d.run("run led red 150"))
+    seen = set()
+    for _ in range(10):
+        seen.add("RED: on" in d.run("status"))
+        time.sleep(0.05)
+    check("the LED task toggles the red LED", seen == {True, False}, seen)
+    d.run(f"kill {pl}")
+    r = d.run("status");                        check("killing the LED task restores the red LED to off", "RED: off" in r, r)
+    pg = pid_of(d.run("run led green 150"))
+    time.sleep(0.6)
+    d.run(f"kill {pg}")
+    r = d.run("status");                        check("killing a green LED task restores the steady green", "GRN: on" in r, r)
+
+    # --- responsiveness: shell round trip with four busy tasks vs idle
+    def median_rt(n=15):
+        v = []
+        for _ in range(n):
+            t = time.perf_counter(); d.run("version"); v.append((time.perf_counter() - t) * 1000)
+        v.sort(); return v[len(v) // 2]
+    kill_all()
+    idle_rt = median_rt()
+    for ms in (100, 100, 100):
+        d.run(f"run count {ms}")
+    d.run("run led red 50")
+    busy_rt = median_rt()
+    check("shell stays responsive with 4 busy tasks (median round trip within +60 ms of idle)", busy_rt <= idle_rt + 60, (idle_rt, busy_rt))
+    r = d.run("status")
+    m = re.search(r"TASKMAX: (\d+)us", r)
+    check("longest task callback is far below the 20 ms overrun limit", bool(m) and int(m.group(1)) < 5000, r)
+    print(f"      (task callback max {m.group(1) if m else '?'} us; shell round trip idle {idle_rt:.0f} ms, busy {busy_rt:.0f} ms)")
+    kill_all()
 
     # --------------------------------------------------------------- cursor editing
     r = d.run("vrsion\x01\x06e");               check("insert at cursor (Home, Right)", "AdiOS 0.1" in r, r)
@@ -539,6 +707,76 @@ def run_device(port, baud) -> bool:
         check("reboot clears the fault and the red LED", ok and "KERNEL: ok" in r and "RED: off" in r, r)
         r = d.run("blocks");                    check("pool is fresh after reboot", "CHECK: OK" in r and "free" in r, r)
 
+        # ---- syscalls from the shell context: invalid calls and argument validation
+        for cmd, want, why in (
+                ("sys 99", "R=-8", "unknown call number -> ENOSYS"),
+                ("sys 300", "R=-8", "call number above 255 -> ENOSYS"),
+                ("sys 0", "R=0", "NOP succeeds"),
+                ("sys 1", "R=-10", "yield from the shell is not valid"),
+                ("sys 2 100", "R=-10", "sleep from the shell is not valid"),
+                ("sys 3", "R=-10", "exit from the shell is not valid"),
+                ("sys 4 0", "R=-1", "alloc of 0 bytes"),
+                ("sys 4 300", "R=-1", "alloc larger than the pool"),
+                ("sys 5 99", "R=-3", "free of an impossible handle"),
+                ("sys 5 7", "R=-5", "free of a never-allocated block"),
+                ("sys 6 5 1 0", "R=-1", "LED id out of range"),
+                ("sys 6 0 9 0", "R=-1", "LED mode out of range"),
+                ("sys 6 0 2 10", "R=-1", "LED blink period too short"),
+                ("sys 7 5", "R=-1", "tone below 20 Hz"),
+                ("sys 7 9000", "R=-1", "tone above 8000 Hz"),
+                ("sys 8 99", "R=-1", "unknown notification code")):
+            r = d.run(cmd);                     check(f"syscall: {why}", want in r, r)
+        r = d.run("sys 4 8"); m = re.search(r"R=(\d+)", r)
+        check("syscall alloc returns a handle", m is not None, r)
+        if m:
+            r = d.run(f"sys 5 {m.group(1)}");   check("syscall free of that handle succeeds", "R=0" in r, r)
+            r = d.run(f"sys 5 {m.group(1)}");   check("syscall double free is detected", "R=-5" in r, r)
+        r = d.run("sys 6 0 0 0");               check("valid LED syscall works", "R=0" in r, r)
+        r = d.run("sysbench");                  check("syscall cost is measured (non-zero)", re.search(r"NOP syscall: [1-9]\d* ns", r) is not None and "alloc+free pair" in r, r)
+        print("      (" + "; ".join(x.strip() for x in r.split(chr(13) + chr(10))[1:3]) + ")")
+
+        # ---- LCD behaves while tasks run, and task listings are stable snapshots
+        for ms in (200, 300):
+            d.run(f"run count {ms}")
+        _, hl, _ = walk("help"); d.send(ESC)             # reference pages of the help listing, tasks now running
+        d.run("help"); rows = lcd_rows(d)
+        check("viewer opens while tasks run", rows == page_of(hl, 0), rows)
+        d.send(DOWN); rows = lcd_rows(d)
+        check("Down scrolls exactly one line while tasks run", rows == page_of(hl, 1), rows)
+        d.send(PGDN); rows = lcd_rows(d)
+        check("PageDown moves two lines while tasks run", rows == page_of(hl, 3), rows)
+        d.send(END); rows = lcd_rows(d)
+        check("End reaches the last page while tasks run", rows == page_of(hl, len(hl) - 2), rows)
+        _, s0 = lcd_dump(d); time.sleep(4.0); _, s1 = lcd_dump(d)
+        check("background tasks cause zero LCD renders or cell writes in 4 s",
+              s1["renders"] == s0["renders"] and s1["cells"] == s0["cells"], (s0, s1))
+        d.send(ESC)
+        ser, plcd, bad = walk("ps")
+        first = [x.strip() for x in plcd]
+        check("ps viewer: header then one LCD line per task", first[0] == "PID NAME ST" and len(plcd) >= 3 and not bad, (plcd, bad[:1]))
+        check("ps viewer: every task line fits 15 columns", all(len(x) == 15 and re.match(r"^\d\d \w+\s+(RDY|RUN|WAI|PAU|END)\s*$", x) for x in plcd[1:]), plcd)
+        m = re.search(r"n=(\d+)", "\n".join(ser)); n_at_cmd = int(m.group(1)) if m else -1
+        time.sleep(2.0)
+        d.send(HOME); rows = lcd_rows(d)
+        check("ps page is a stable snapshot while the counters keep running", rows == page_of(plcd, 0), rows)
+        rows2, _ = ps_rows()
+        check("... and the counters really did advance meanwhile", max(v["val"] for v in rows2.values() if v["val"] is not None) > n_at_cmd, rows2)
+        d.send(ESC)
+        d.run("pause 1")                       # ps listing shows paused state
+        ser, plcd, bad = walk("ps")
+        check("ps shows a paused task as PAU", any("PAU" in x for x in plcd), plcd)
+        d.send(ESC)
+        kill_all()
+
+        # ---- reboot with active tasks: clean state afterwards, LEDs and buzzer safe
+        d.run("run count 200"); d.run("run led green 100"); d.run("run timer 100"); d.run("alloc 64")
+        d.buf = ""; d.send(b"reboot\r")
+        ok = d.read_until("AdiOS BIOS", 8.0) and d.read_until(PROMPT, 8.0)
+        r = d.run("ps")
+        check("reboot with active tasks returns to the prompt with no tasks", ok and "NO TASKS" in r, r)
+        r = d.run("status");                    check("after reboot: green steady, red off, no tasks", "GRN: on" in r and "RED: off" in r and "TASKS: 0/4" in r, r)
+        r = d.run("mem");                       check("after reboot the pool is empty", "ALLOC: 0 blk" in r, r)
+
         # ---- clear
         d.buf = ""; d.send(CLEAR); d.read_until(PROMPT, 2.0)
         check("Ctrl+L clears the serial display", "\x1b[2J" in d.buf, d.buf)
@@ -551,8 +789,11 @@ def run_device(port, baud) -> bool:
     r = d.run("mem")
     m = re.search(r"STK MIN: (\d+)B", r)
     check("stack high-water stays healthy (>=256 B untouched)", bool(m) and int(m.group(1)) >= 256, r)
+    if m:
+        print(f"      (stack headroom high-water after the full test workload: {m.group(1)} B)")
 
-    d.run("sound test")                              # reboot while the buzzer pattern is playing
+    if debug:
+        d.run("sound test")                          # reboot while the (muted) buzzer pattern is playing
     d.buf = ""
     d.send(b"reboot\r")
     ok = d.read_until("AdiOS BIOS", 8.0) and d.read_until(PROMPT, 8.0)

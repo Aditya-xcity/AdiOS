@@ -4,12 +4,15 @@
 #include "../drivers/display.h"
 #include "../shell/shell.h"
 #include "pool.h"
+#include "sched.h"
+#include "tasks.h"
 
 static uint8_t fault_code;
 
 void kernel_fault(uint8_t code) {
   if (fault_code) return;
   fault_code = code;
+  sched_shutdown();                         // stop every task: their resources are released
   led_set(HAL_LED_RED, LED_ON, 0);          // critical error: red steady
 }
 uint8_t kernel_fault_code(void) { return fault_code; }
@@ -25,6 +28,7 @@ void kernel_boot(void) {
   // Paint first, from the shallowest possible stack, so the high-water mark is meaningful.
   hal_mem_paint_stack();
   pool_init();
+  tasks_init();
 
   hal_serial_init();
   hal_gpio_init();
@@ -90,6 +94,7 @@ void kernel_boot(void) {
 void kernel_poll(void) {
   hal_time_poll();
   indicators_poll();
+  sched_poll(hal_millis(), hal_micros);
   display_poll();
   shell_poll();
 }
