@@ -34,19 +34,34 @@ CLEAR, DOWN, UP, KILL, PGDN, PGUP, ESC, DUMP = (b"\x0c", b"\x0e", b"\x10", b"\x1
 
 # ============================================================================ host tests
 def run_host_cpp() -> bool:
+    """Builds and runs every tests/host/test_*.cpp. Each test declares its sources in a
+    `// SOURCES:` comment (relative to the test) and optional `// DEFINES:`."""
     gpp = shutil.which("g++")
     if not gpp:
         print("SKIP host C++ tests: g++ not found")
         return True
-    exe = ROOT / "build" / "host_test.exe"
-    exe.parent.mkdir(exist_ok=True)
-    src = ROOT / "tests" / "host" / "test_utils.cpp"
-    util = ROOT / "firmware" / "adios" / "src" / "utils"
-    r = subprocess.run([gpp, "-std=c++11", "-Wall", "-Wextra", f"-I{util}", str(src),
-                        str(util / "tokenize.cpp"), str(util / "wrap.cpp"), "-o", str(exe)])
-    if r.returncode:
-        return False
-    return subprocess.run([str(exe)]).returncode == 0
+    src = ROOT / "firmware" / "adios" / "src"
+    out = ROOT / "build"
+    out.mkdir(exist_ok=True)
+    ok = True
+    for test in sorted((ROOT / "tests" / "host").glob("test_*.cpp")):
+        text = test.read_text()
+        srcs = (re.findall(r"//\s*SOURCES:\s*(.*)", text) or [""])[0].split()
+        defs = (re.findall(r"//\s*DEFINES:\s*(.*)", text) or [""])[0].split()
+        exe = out / (test.stem + ".exe")
+        cmd = [gpp, "-std=c++11", "-Wall", "-Wextra"] + [f"-D{d}" for d in defs]
+        cmd += [f"-I{src / d}" for d in ("utils", "kernel", "config")] + [str(test)]
+        cmd += [str((test.parent / s).resolve()) for s in srcs] + ["-o", str(exe)]
+        r = subprocess.run(cmd)
+        if r.returncode:
+            ok = False
+            continue
+        ok &= subprocess.run([str(exe)]).returncode == 0
+    return ok
+
+
+def run_host_mutation() -> bool:
+    return subprocess.run([sys.executable, str(ROOT / "tests" / "host" / "mutation.py")]).returncode == 0
 
 
 def run_host_terminal() -> bool:
@@ -112,7 +127,8 @@ def run_host_terminal() -> bool:
 def run_host() -> bool:
     a = run_host_cpp()
     b = run_host_terminal()
-    return a and b
+    c = run_host_mutation()
+    return a and b and c
 
 
 # ========================================================================== device helpers
@@ -265,6 +281,42 @@ def run_device(port, baud) -> bool:
     time.sleep(3.3)                                  # the pattern lasts ~3.4 s; wait it out silently
     r = d.run("sound");                         check("sound usage lists test", "test" in r, r)
 
+    # ------------------------------------------------------------------ allocator
+    def handle_of(r):
+        m = re.search(r"\bH(\d+)\b", r)
+        return int(m.group(1)) if m else None
+
+    r = d.run("alloc 0");                       check("alloc 0 rejected", "BAD SIZE" in r, r)
+    r = d.run("alloc 257");                     check("alloc 257 rejected (pool is 256 B)", "BAD SIZE" in r, r)
+    r = d.run("alloc abc");                     check("alloc non-number gives usage", "usage" in r, r)
+    r = d.run("alloc");                         check("alloc without argument gives usage", "usage" in r, r)
+    r = d.run("free 99");                       check("free of an impossible handle", "BAD HANDLE" in r, r)
+    r = d.run("free 7");                        check("free of a never-allocated block is a double free", "DOUBLE FREE" in r, r)
+    r = d.run("alloc 40")
+    h1 = handle_of(r)
+    check("alloc 40 uses 2 blocks", h1 is not None and "2blk" in r, r)
+    r = d.run("mem");                           check("mem counts the allocation", "ALLOC: 2 blk" in r and "FREE: 6 blk" in r, r)
+    r = d.run("blocks");                        check("blocks lists the run with its owner (K = kernel)", f"B0 K H{h1} x2" in r and "B1 K +cont" in r and "CHECK: OK" in r, r)
+    r = d.run(f"free {h1}");                    check("free releases it", f"FREED H{h1}" in r, r)
+    r = d.run(f"free {h1}");                    check("second free is detected", "DOUBLE FREE" in r, r)
+    r = d.run("alloc 8"); h2 = handle_of(r)
+    r = d.run(f"free {h1}");                    check("stale handle is rejected after reuse", "BAD HANDLE" in r, r)
+    r = d.run(f"free {h2}");                    check("the new handle still frees", "FREED" in r, r)
+    r = d.run("alloc 256"); h3 = handle_of(r)
+    check("alloc of the whole pool succeeds", h3 is not None, r)
+    r = d.run("alloc 1");                       check("exhausted pool reports NO MEMORY", "NO MEMORY" in r, r)
+    r = d.run("mem");                           check("mem shows the pool full", "ALLOC: 8 blk" in r and "FREE: 0 blk" in r, r)
+    r = d.run(f"free {h3}");                    check("pool is usable again after the free", "FREED" in r, r)
+    r = d.run("alloc 32"); ha = handle_of(r)
+    r = d.run("alloc 32"); hb = handle_of(r)
+    r = d.run("alloc 32"); hc = handle_of(r)
+    d.run(f"free {hb}")
+    r = d.run("alloc 32"); hd = handle_of(r)
+    check("first fit reuses the freed block", hd is not None and (hd & 7) == (hb & 7), (hb, hd))
+    for hh in (ha, hc, hd):
+        d.run(f"free {hh}")
+    r = d.run("mem");                           check("everything freed: pool empty again", "ALLOC: 0 blk" in r, r)
+
     # --------------------------------------------------------------- cursor editing
     r = d.run("vrsion\x01\x06e");               check("insert at cursor (Home, Right)", "AdiOS 0.1" in r, r)
     r = d.run("veXrsion\x01\x06\x06\x06\x08");  check("backspace mid-line", "AdiOS 0.1" in r, r)
@@ -284,6 +336,8 @@ def run_device(port, baud) -> bool:
         check("0x1F debug byte is inert in production", d.buf == "", d.buf)
         r = d.run("lcd dump");                  check("lcd dump absent in production", "usage" in r and "dump" not in r.split("usage")[-1], r)
         r = d.run("testout 3");                 check("testout absent in production", "UNKNOWN: testout" in r, r)
+        for cmd in ("peek 0 0 1", "poke 0 0 1", "corrupt 0"):
+            r = d.run(cmd);                     check(f"debug probe '{cmd.split()[0]}' absent in production", f"UNKNOWN: {cmd.split()[0]}" in r, r)
     else:
         # ---- basics: what the LCD shows
         d.run("led red on")
@@ -380,9 +434,10 @@ def run_device(port, baud) -> bool:
         ser, lcd, bad = walk("mem")
         text = "\n".join(ser)
         nums = [int(re.search(p, text).group(1)) for p in
-                (r"RAM: (\d+)B", r"USED: (\d+)B", r"FREE: (\d+)B", r"MINFREE: (\d+)B")]
-        want = [f"RAM: {nums[0]}B", f"USED: {nums[1]}B", f"FREE: {nums[2]}B", f"MINFREE: {nums[3]}B"]
-        check("mem: LCD values equal the serial values", [x.strip() for x in lcd[:4]] == want, (lcd, want))
+                (r"RAM: (\d+)B", r"STATIC: (\d+)B", r"STK NOW: (\d+)B", r"STK MIN: (\d+)B")]
+        want = [f"RAM: {nums[0]}B", f"STATIC: {nums[1]}B", f"STK NOW: {nums[2]}B", f"STK MIN: {nums[3]}B"]
+        got = [lcd[0].strip(), lcd[1].strip(), lcd[5].strip(), lcd[6].strip()]
+        check("mem: LCD values equal the serial values", got == want, (lcd, want))
         check("mem: one LCD line per serial line, none fragmented", len(lcd) == len(ser) and not bad, (len(lcd), len(ser), bad[:1]))
         time.sleep(2.5)
         d.send(HOME)
@@ -460,6 +515,30 @@ def run_device(port, baud) -> bool:
         check("9 lines: marker appears", rows[1].startswith("...(cut)"), rows)
         d.send(ESC)
 
+        # ---- allocator bounds through the shell (peek/poke exist only in debug builds)
+        r = d.run("alloc 40"); h = handle_of(r)
+        r = d.run(f"peek {h} 0 8");             check("fresh allocation is zero-filled", "0000000000000000" in r, r)
+        r = d.run(f"poke {h} 63 7");            check("poke the last byte of a 2-block run", "OK" in r, r)
+        r = d.run(f"peek {h} 63 1");            check("... and read it back", "07" in r.split("\r\n")[1], r)
+        r = d.run(f"poke {h} 64 7");            check("poke one past the end is refused", "OUT OF RANGE" in r, r)
+        r = d.run(f"peek {h} 60 8");            check("a read that straddles the end is refused", "OUT OF RANGE" in r, r)
+        r = d.run(f"peek {h + 1} 0 1");         check("a handle into the middle of a run is refused", "BAD HANDLE" in r, r)
+        d.run(f"free {h}")
+
+        # ---- critical failure path: corrupt the pool on purpose, then recover by reboot
+        d.run("alloc 64")
+        d.run("corrupt 0")
+        r = d.run("blocks");                    check("blocks reports the corruption", "CHECK: CORRUPT" in r, r)
+        r = d.run("alloc 8");                   check("allocation refuses to run on a corrupt pool", "POOL CORRUPT" in r, r)
+        r = d.run("status")
+        check("status reports a kernel fault", "KERNEL: FAULT" in r, r)
+        check("red LED goes steady on a kernel fault", "RED: on" in r, r)
+        d.buf = ""; d.send(b"reboot\r")
+        ok = d.read_until("AdiOS BIOS", 8.0) and d.read_until(PROMPT, 8.0)
+        r = d.run("status")
+        check("reboot clears the fault and the red LED", ok and "KERNEL: ok" in r and "RED: off" in r, r)
+        r = d.run("blocks");                    check("pool is fresh after reboot", "CHECK: OK" in r and "free" in r, r)
+
         # ---- clear
         d.buf = ""; d.send(CLEAR); d.read_until(PROMPT, 2.0)
         check("Ctrl+L clears the serial display", "\x1b[2J" in d.buf, d.buf)
@@ -470,7 +549,7 @@ def run_device(port, baud) -> bool:
     for _ in range(50):
         d.run("status", 2.0)
     r = d.run("mem")
-    m = re.search(r"MINFREE: (\d+)B", r)
+    m = re.search(r"STK MIN: (\d+)B", r)
     check("stack high-water stays healthy (>=256 B untouched)", bool(m) and int(m.group(1)) >= 256, r)
 
     d.run("sound test")                              # reboot while the buzzer pattern is playing

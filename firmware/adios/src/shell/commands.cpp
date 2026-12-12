@@ -3,6 +3,8 @@
 #include "../drivers/indicators.h"
 #include "../drivers/display.h"
 #include "../utils/tokenize.h"
+#include "../kernel/pool.h"
+#include "../kernel/kernel.h"
 #include <avr/pgmspace.h>
 #include <string.h>
 
@@ -50,13 +52,16 @@ static void print_uptime(Print& o, uint32_t s, bool lcd) {
 // Values that change by themselves (uptime) or depend on who measures them (stack gap at the
 // caller's depth, display mode) are captured ONCE when the command runs. Scrolling re-runs the
 // generator, so reading them live would make pages disagree with each other and with serial.
-static struct { uint32_t up; uint16_t gap, untouched; uint8_t lcd_mode; } snap;
+static struct { uint32_t up; uint16_t gap, untouched; uint8_t lcd_mode, pool_ok; PoolStats ps; PoolSnap pool; } snap;
 
 static void take_snapshot(void) {
   snap.up = hal_uptime_s();
   snap.gap = hal_mem_gap_now();
   snap.untouched = hal_mem_gap_untouched();
   snap.lcd_mode = (uint8_t)display_mode();
+  pool_stats(&snap.ps);
+  pool_snapshot(&snap.pool);
+  snap.pool_ok = pool_check();
 }
 
 static bool gen_help(uint8_t i, Print& o, bool lcd);
@@ -132,6 +137,7 @@ static bool gen_status(uint8_t i, Print& o, bool lcd) {
       break;
     case 6: o.print(F("FREE: ")); o.print(snap.gap); o.print('B'); if (!lcd) o.print(F(" (stack gap)")); break;
     case 7: o.print(F("TASKS: n/a")); if (!lcd) o.print(F(" (scheduler: phase 2)")); break;
+    case 8: o.print(kernel_fault_code() ? F("KERNEL: FAULT") : F("KERNEL: ok")); break;
     default: return false;
   }
   return true;
@@ -140,13 +146,34 @@ static bool gen_status(uint8_t i, Print& o, bool lcd) {
 static bool gen_mem(uint8_t i, Print& o, bool lcd) {
   switch (i) {
     case 0: o.print(F("RAM: ")); o.print(hal_mem_sram_total()); o.print('B'); break;
-    case 1: o.print(F("USED: ")); o.print(hal_mem_static_bytes()); o.print('B'); if (!lcd) o.print(F(" (.data+.bss)")); break;
-    case 2: o.print(F("FREE: ")); o.print(snap.gap); o.print('B'); if (!lcd) o.print(F(" (stack gap now)")); break;
-    case 3: o.print(F("MINFREE: ")); o.print(snap.untouched); o.print('B'); if (!lcd) o.print(F(" (stack high-water)")); break;
-    case 4: o.print(hal_mem_heap_used() ? F("HEAP: IN USE") : F("HEAP: unused")); break;
-    case 5: o.print(F("POOL: n/a")); if (!lcd) o.print(F(" (allocator: phase 2)")); break;
+    case 1: o.print(F("STATIC: ")); o.print(hal_mem_static_bytes()); o.print('B'); if (!lcd) o.print(F(" (.data+.bss, includes the pool)")); break;
+    case 2: o.print(F("POOL: " )); o.print(POOL_BYTES); o.print(F("B 8x32")); if (!lcd) o.print(F(" (managed allocator)")); break;
+    case 3: o.print(F("ALLOC: ")); o.print(snap.ps.used); o.print(F(" blk")); if (!lcd) { o.print(F(" (")); o.print(snap.ps.used * POOL_BLOCK_SIZE); o.print(F(" B)")); } break;
+    case 4: o.print(F("FREE: ")); o.print(snap.ps.free_blocks); o.print(F(" blk")); if (!lcd) { o.print(F(" (largest run ")); o.print(snap.ps.largest_free); o.print(')'); } break;
+    case 5: o.print(F("STK NOW: ")); o.print(snap.gap); o.print('B'); if (!lcd) o.print(F(" (headroom)")); break;
+    case 6: o.print(F("STK MIN: ")); o.print(snap.untouched); o.print('B'); if (!lcd) o.print(F(" (high-water headroom)")); break;
+    case 7: o.print(hal_mem_heap_used() ? F("HEAP: IN USE") : F("HEAP: unused")); break;
     default: return false;
   }
+  return true;
+}
+
+// One line per pool block (+ a structural check). From a snapshot: stable while tasks run.
+static bool gen_blocks(uint8_t i, Print& o, bool lcd) {
+  if (i == POOL_BLOCKS) {
+    o.print(F("CHECK: ")); o.print(snap.pool_ok ? F("OK") : F("CORRUPT"));
+    return true;
+  }
+  if (i > POOL_BLOCKS) return false;
+  PoolBlk b;
+  pool_snap_block(&snap.pool, i, &b);
+  o.print('B'); o.print(i);
+  if (!b.used) { o.print(F(" free")); return true; }
+  o.print(' ');
+  if (b.owner == OWNER_KERNEL) o.print('K'); else if (b.owner == OWNER_VM) o.print(F("VM")); else { o.print('T'); o.print(b.owner); }
+  if (b.is_head) { o.print(F(" H")); o.print(b.handle); o.print(F(" x")); o.print(b.run); }
+  else o.print(F(" +cont"));
+  if (!lcd && b.is_head) { o.print(F(" (")); o.print(b.run * POOL_BLOCK_SIZE); o.print(F(" B)")); }
   return true;
 }
 
@@ -335,6 +362,80 @@ static int8_t cmd_testwrap(uint8_t, char**) {
 }
 #endif
 
+
+static void print_pool_err(int8_t r, uint8_t handle) {
+  switch (r) {
+    case POOL_E_SIZE:    CON.println(F("BAD SIZE 1-256")); break;
+    case POOL_E_NOMEM:   CON.println(F("NO MEMORY")); break;
+    case POOL_E_HANDLE:  CON.println(F("BAD HANDLE")); break;
+    case POOL_E_OWNER: {
+      uint8_t o = pool_owner_of(handle);
+      CON.print(F("OWNED BY "));
+      if (o == OWNER_KERNEL) CON.println('K'); else if (o == OWNER_VM) CON.println(F("VM")); else { CON.print('T'); CON.println(o); }
+      break;
+    }
+    case POOL_E_DOUBLE:  CON.println(F("DOUBLE FREE")); break;
+    case POOL_E_RANGE:   CON.println(F("OUT OF RANGE")); break;
+    default:             CON.println(F("POOL CORRUPT")); break;
+  }
+  if (r == POOL_E_CORRUPT) kernel_fault(KF_POOL);
+}
+
+static int8_t cmd_alloc(uint8_t argc, char** argv) {
+  uint16_t size;
+  if (argc != 2 || !parse_u16(argv[1], &size)) { CON.println(F("usage: alloc SIZE")); return 1; }
+  uint8_t h;
+  int8_t r = pool_alloc(OWNER_KERNEL, size, &h);
+  if (r != POOL_OK) { print_pool_err(r, 0); return 1; }
+  CON.print('H'); CON.print(h); CON.print(' '); CON.print(size); CON.print(F("B "));
+  CON.print((size + POOL_BLOCK_SIZE - 1) / POOL_BLOCK_SIZE); CON.println(F("blk"));
+  return 0;
+}
+
+static int8_t cmd_free(uint8_t argc, char** argv) {
+  uint16_t h;
+  if (argc != 2 || !parse_u16(argv[1], &h)) { CON.println(F("usage: free ID")); return 1; }
+  if (h > 63) { CON.println(F("BAD HANDLE")); return 1; }
+  int8_t r = pool_free(OWNER_KERNEL, (uint8_t)h);
+  if (r != POOL_OK) { print_pool_err(r, (uint8_t)h); return 1; }
+  CON.print(F("FREED H")); CON.println(h);
+  return 0;
+}
+
+#if ADIOS_DEBUG
+// Diagnostic probes (debug builds only): bounds-checked access through a handle, as the shell.
+static int8_t cmd_peek(uint8_t argc, char** argv) {
+  uint16_t h, off, n;
+  if (argc != 4 || !parse_u16(argv[1], &h) || !parse_u16(argv[2], &off) || !parse_u16(argv[3], &n) || n > 8 || h > 63) {
+    CON.println(F("usage: peek H OFF N(<=8)")); return 1;
+  }
+  uint8_t b[8];
+  int8_t r = pool_read(OWNER_KERNEL, (uint8_t)h, off, b, (uint8_t)n);
+  if (r != POOL_OK) { print_pool_err(r, (uint8_t)h); return 1; }
+  for (uint8_t i = 0; i < n; i++) { if (b[i] < 16) CON.print('0'); CON.print(b[i], HEX); }
+  CON.println();
+  return 0;
+}
+static int8_t cmd_poke(uint8_t argc, char** argv) {
+  uint16_t h, off, v;
+  if (argc != 4 || !parse_u16(argv[1], &h) || !parse_u16(argv[2], &off) || !parse_u16(argv[3], &v) || v > 255 || h > 63) {
+    CON.println(F("usage: poke H OFF VAL")); return 1;
+  }
+  uint8_t b = (uint8_t)v;
+  int8_t r = pool_write(OWNER_KERNEL, (uint8_t)h, off, &b, 1);
+  if (r != POOL_OK) { print_pool_err(r, (uint8_t)h); return 1; }
+  CON.println(F("OK"));
+  return 0;
+}
+static int8_t cmd_corrupt(uint8_t argc, char** argv) {
+  uint16_t k;
+  if (argc != 2 || !parse_u16(argv[1], &k) || k > 3) { CON.println(F("usage: corrupt 0-3")); return 1; }
+  pool_test_corrupt((uint8_t)k);
+  CON.println(F("pool corrupted on purpose (reboot to recover)"));
+  return 0;
+}
+#endif
+
 // -------------------------------------------------------------------- table
 // Plain commands set `fn`; pageable listings set `gen` (fn = null, or fn used when arguments
 // are given). `sh` is the complete compact LCD line shown by `help` (<= 15 characters).
@@ -359,8 +460,14 @@ DEFSTR(beep,    "beep",    "short beep",                                       "
 DEFSTR(sound,   "sound",   "sound <on|off|tone|dc|test>; test = 440/880/1320 Hz then DC", "sound:buzzer")
 DEFSTR(alerts,  "alerts",  "alerts <on|off> (red pulse+beep on error)",        "alerts:on/off")
 DEFSTR(lcd,     "lcd",     LCD_USAGE,                                          "lcd:text/clear")
+DEFSTR(alloc,   "alloc",   "alloc SIZE: allocate pool memory (1-256 B), prints a handle", "alloc:get mem")
+DEFSTR(free,    "free",    "free ID: release a handle you own",               "free:release")
+DEFSTR(blocks,  "blocks",  "show the 8 pool blocks, owners and a structure check", "blocks:pool map")
 #if ADIOS_DEBUG
 DEFSTR(testout, "testout", "testout <0-99>: ring overflow test (debug build)", "testout:ring")
+DEFSTR(peek, "peek", "peek H OFF N: read pool bytes (debug build)", "peek:debug")
+DEFSTR(poke, "poke", "poke H OFF VAL: write a pool byte (debug build)", "poke:debug")
+DEFSTR(corrupt, "corrupt", "corrupt 0-3: break the pool on purpose (debug build)", "corrupt:debug")
 DEFSTR(testwrap, "testwrap", "word-wrap test through the ring path (debug build)", "testwrap:ring")
 DEFSTR(testwrapg, "testwrapg", "word-wrap test through a generator (debug build)", "testwrapg:gen")
 DEFSTR(lcdbench, "lcdbench", "time LCD writes (debug build)", "lcdbench:time")
@@ -381,8 +488,14 @@ static const Cmd cmds[] PROGMEM = {
   { n_sound,   cmd_sound,   h_sound,   nullptr,     s_sound   },
   { n_alerts,  cmd_alerts,  h_alerts,  nullptr,     s_alerts  },
   { n_lcd,     cmd_lcd,     h_lcd,     nullptr,     s_lcd     },
+  { n_alloc,   cmd_alloc,   h_alloc,   nullptr,     s_alloc   },
+  { n_free,    cmd_free,    h_free,    nullptr,     s_free    },
+  { n_blocks,  nullptr,     h_blocks,  gen_blocks,  s_blocks  },
 #if ADIOS_DEBUG
   { n_testout, cmd_testout, h_testout, nullptr,     s_testout },
+  { n_peek,    cmd_peek,    h_peek,    nullptr,     s_peek    },
+  { n_poke,    cmd_poke,    h_poke,    nullptr,     s_poke    },
+  { n_corrupt, cmd_corrupt, h_corrupt, nullptr,     s_corrupt },
   { n_testwrap, cmd_testwrap, h_testwrap, nullptr,  s_testwrap },
   { n_testwrapg, nullptr,   h_testwrapg, gen_wraptest, s_testwrapg },
   { n_lcdbench, cmd_lcdbench, h_lcdbench, nullptr,   s_lcdbench },

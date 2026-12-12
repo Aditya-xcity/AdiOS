@@ -3,6 +3,16 @@
 #include "../drivers/indicators.h"
 #include "../drivers/display.h"
 #include "../shell/shell.h"
+#include "pool.h"
+
+static uint8_t fault_code;
+
+void kernel_fault(uint8_t code) {
+  if (fault_code) return;
+  fault_code = code;
+  led_set(HAL_LED_RED, LED_ON, 0);          // critical error: red steady
+}
+uint8_t kernel_fault_code(void) { return fault_code; }
 
 #define CON (hal_console())
 
@@ -14,6 +24,7 @@ static void post_hex(uint8_t v) {
 void kernel_boot(void) {
   // Paint first, from the shallowest possible stack, so the high-water mark is meaningful.
   hal_mem_paint_stack();
+  pool_init();
 
   hal_serial_init();
   hal_gpio_init();

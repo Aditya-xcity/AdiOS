@@ -1,4 +1,5 @@
 // Host-side unit tests for the pure helpers (no Arduino dependencies).
+// SOURCES: ../../firmware/adios/src/utils/tokenize.cpp ../../firmware/adios/src/utils/wrap.cpp
 #include <cstdio>
 #include <cstring>
 #include <vector>
