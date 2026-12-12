@@ -1,0 +1,32 @@
+"""Shared helpers for AdiOS host tools. Host tools never run AdiOS logic."""
+import argparse
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_PORT = "COM11"
+DEFAULT_FQBN = "arduino:avr:uno"
+DEFAULT_BAUD = 9600
+SKETCHES = {
+    "adios": ROOT / "firmware" / "adios",
+    "diagnostics": ROOT / "firmware" / "diagnostics",
+}
+BUILD_DIR = ROOT / "build"
+
+
+def arduino_cli() -> str:
+    exe = shutil.which("arduino-cli")
+    if not exe:
+        sys.exit("error: arduino-cli not found on PATH (this tool does not install it)")
+    return exe
+
+
+def add_common_args(p: argparse.ArgumentParser, sketch: bool = True) -> None:
+    p.add_argument("--port", default=DEFAULT_PORT, help=f"serial port (default {DEFAULT_PORT})")
+    p.add_argument("--fqbn", default=DEFAULT_FQBN, help=f"board (default {DEFAULT_FQBN})")
+    p.add_argument("--baud", type=int, default=DEFAULT_BAUD)
+    if sketch:
+        p.add_argument("--sketch", choices=sorted(SKETCHES), default="adios")
+        p.add_argument("--debug", action="store_true",
+                       help="diagnostic build (ADIOS_DEBUG=1: LCD dump + test commands); needed by tools\\test.py LCD checks")

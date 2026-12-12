@@ -1,0 +1,438 @@
+#include "shell.h"
+#include "../hal/hal.h"
+#include "../drivers/indicators.h"
+#include "../drivers/display.h"
+#include "../utils/tokenize.h"
+#include <avr/pgmspace.h>
+#include <string.h>
+
+#define CON (hal_console())
+
+typedef int8_t (*CmdFn)(uint8_t argc, char** argv);
+
+// ------------------------------------------------------------------ helpers
+static void print_hex8(Print& o, uint8_t v) {
+  if (v < 16) o.print('0');
+  o.print(v, HEX);
+}
+
+// off / on / blink500 / heartbeat  (no spaces: must fit the 15-column LCD line)
+static void print_led_state(Print& o, uint8_t id) {
+  switch (led_mode(id)) {
+    case LED_OFF:       o.print(F("off")); break;
+    case LED_ON:        o.print(F("on")); break;
+    case LED_BLINK:     o.print(F("blink")); o.print(led_period(id)); break;
+    case LED_HEARTBEAT: o.print(F("heartbeat")); break;
+  }
+}
+
+// "UP: h:mm:ss"; the serial form appends " (N s)".
+static void print_uptime(Print& o, uint32_t s, bool lcd) {
+  uint8_t m = (uint8_t)((s / 60UL) % 60);
+  uint8_t x = (uint8_t)(s % 60);
+  o.print(F("UP: "));
+  o.print(s / 3600UL);
+  o.print(':');
+  if (m < 10) o.print('0');
+  o.print(m);
+  o.print(':');
+  if (x < 10) o.print('0');
+  o.print(x);
+  if (!lcd) { o.print(F(" (")); o.print(s); o.print(F(" s)")); }
+}
+
+// ------------------------------------------------- generated (pageable) listings
+// ONE generator per listing. Its text is exactly what the 15-column LCD shows; the serial form
+// (lcd == false) is the same line plus a short technical note, so the two never drift apart and
+// no description is stored twice. The viewer re-runs generators on demand, so long output needs
+// no storage.
+//
+// Values that change by themselves (uptime) or depend on who measures them (stack gap at the
+// caller's depth, display mode) are captured ONCE when the command runs. Scrolling re-runs the
+// generator, so reading them live would make pages disagree with each other and with serial.
+static struct { uint32_t up; uint16_t gap, untouched; uint8_t lcd_mode; } snap;
+
+static void take_snapshot(void) {
+  snap.up = hal_uptime_s();
+  snap.gap = hal_mem_gap_now();
+  snap.untouched = hal_mem_gap_untouched();
+  snap.lcd_mode = (uint8_t)display_mode();
+}
+
+static bool gen_help(uint8_t i, Print& o, bool lcd);
+
+static bool gen_about(uint8_t i, Print& o, bool lcd) {
+  switch (i) {
+    case 0: o.print(F("AdiOS v" ADIOS_VERSION_STR)); break;
+    case 1: o.print(F("AVR 8-bit OS")); break;
+    case 2: o.print(F("Cooperative")); if (!lcd) o.print(F(" (no preemption)")); break;
+    case 3: o.print(F("No mem protect")); if (!lcd) o.print(F(" (not Linux, not Python)")); break;
+    default: return false;
+  }
+  return true;
+}
+
+static bool gen_sysinfo(uint8_t i, Print& o, bool lcd) {
+  uint8_t sig[3];
+  switch (i) {
+    case 0: o.print(F("OS: AdiOS " ADIOS_VERSION_STR)); if (!lcd) o.print(F(" [" ADIOS_PROFILE_STR "]")); break;
+    case 1: {
+      hal_signature(sig);
+      bool ok = sig[0] == 0x1E && sig[1] == 0x95 && sig[2] == 0x0F;
+      if (ok) { o.print(F("MCU: ATmega328P")); break; }
+      o.print(F("SIG: "));
+      print_hex8(o, sig[0]); print_hex8(o, sig[1]); print_hex8(o, sig[2]);
+      o.print(F(" BAD"));
+      if (!lcd) o.print(F(" (read unreliable, chip unverified)"));
+      break;
+    }
+    case 2: o.print(F("CLK: ")); o.print((uint32_t)(F_CPU / 1000000UL)); o.print(F(" MHz")); break;
+    case 3: o.print(F("FLASH: ")); o.print((uint32_t)FLASHEND + 1); o.print('B'); if (!lcd) o.print(F(" (with bootloader)")); break;
+    case 4: o.print(F("RAM: ")); o.print(hal_mem_sram_total()); o.print('B'); break;
+    case 5: o.print(F("EEPROM: ")); o.print(hal_eeprom_size()); o.print('B'); break;
+    case 6: {
+      uint8_t f = hal_reset_flags();
+      o.print(F("RESET: "));
+      o.print(!f ? F("n/a") : (f & _BV(PORF)) ? F("PWR") : (f & _BV(EXTRF)) ? F("EXT")
+              : (f & _BV(BORF)) ? F("BOD") : (f & _BV(WDRF)) ? F("WDT") : F("?"));
+      if (!lcd && !f) o.print(F(" (bootloader cleared MCUSR)"));
+      break;
+    }
+    case 7:
+      o.print(F("LCD: "));
+      if (hal_lcd_present()) { o.print(F("0x")); o.print(hal_lcd_addr(), HEX); } else o.print(F("ABSENT"));
+      break;
+    case 8:
+      o.print(F("BUZ: D")); o.print(PIN_BUZZER); o.print(buzzer_tone_mode() ? F(" TONE") : F(" DC"));
+      if (!lcd) o.print(F(" (type unverified)"));
+      break;
+    case 9: o.print(F("LED R:D")); o.print(PIN_LED_RED); o.print(F(" G:D")); o.print(PIN_LED_GREEN); break;
+    default: return false;
+  }
+  return true;
+}
+
+static bool gen_status(uint8_t i, Print& o, bool lcd) {
+  switch (i) {
+    case 0: print_uptime(o, snap.up, lcd); break;
+    case 1: o.print(F("RED: ")); print_led_state(o, HAL_LED_RED); break;
+    case 2: o.print(F("GRN: ")); print_led_state(o, HAL_LED_GREEN); break;
+    case 3: o.print(F("SOUND: ")); o.print(buzzer_enabled() ? F("on") : F("off")); break;
+    case 4: o.print(F("ALERTS: ")); o.print(shell_alerts() ? F("on") : F("off")); break;
+    case 5:
+      o.print(F("LCD: "));
+      if (!hal_lcd_present()) { o.print(F("n/a")); break; }
+      switch ((DispMode)snap.lcd_mode) {
+        case DISP_BOOT:     o.print(F("boot")); break;
+        case DISP_TERMINAL: o.print(F("terminal")); break;
+        case DISP_VIEW:     o.print(F("viewer")); break;
+        case DISP_STATUS:   o.print(F("status")); break;
+        case DISP_MESSAGE:  o.print(F("message")); break;
+      }
+      break;
+    case 6: o.print(F("FREE: ")); o.print(snap.gap); o.print('B'); if (!lcd) o.print(F(" (stack gap)")); break;
+    case 7: o.print(F("TASKS: n/a")); if (!lcd) o.print(F(" (scheduler: phase 2)")); break;
+    default: return false;
+  }
+  return true;
+}
+
+static bool gen_mem(uint8_t i, Print& o, bool lcd) {
+  switch (i) {
+    case 0: o.print(F("RAM: ")); o.print(hal_mem_sram_total()); o.print('B'); break;
+    case 1: o.print(F("USED: ")); o.print(hal_mem_static_bytes()); o.print('B'); if (!lcd) o.print(F(" (.data+.bss)")); break;
+    case 2: o.print(F("FREE: ")); o.print(snap.gap); o.print('B'); if (!lcd) o.print(F(" (stack gap now)")); break;
+    case 3: o.print(F("MINFREE: ")); o.print(snap.untouched); o.print('B'); if (!lcd) o.print(F(" (stack high-water)")); break;
+    case 4: o.print(hal_mem_heap_used() ? F("HEAP: IN USE") : F("HEAP: unused")); break;
+    case 5: o.print(F("POOL: n/a")); if (!lcd) o.print(F(" (allocator: phase 2)")); break;
+    default: return false;
+  }
+  return true;
+}
+
+#if ADIOS_DEBUG
+// Fixed long sentence used to test word wrapping through both display paths.
+static const char WRAP_TEXT[] PROGMEM = "alpha beta supercalifragilisticexpialidocious end 012345";   // fits everywhere
+static const char WRAP_LONG[] PROGMEM =                                                            // 98 chars: exceeds
+    "alpha beta gamma delta epsilon supercalifragilisticexpialidocious  end of text 0123456789ABCDEFGHIJ";  // the 63-char limit
+static bool gen_wraptest(uint8_t i, Print& o, bool) {
+  if (i == 0) { o.print((const __FlashStringHelper*)WRAP_TEXT); return true; }
+  if (i == 1) { o.print((const __FlashStringHelper*)WRAP_LONG); return true; }
+  return false;
+}
+#endif
+
+// ----------------------------------------------------------------- commands
+static int8_t cmd_help(uint8_t argc, char** argv);
+
+static int8_t cmd_version(uint8_t, char**) {
+  CON.println(F("AdiOS " ADIOS_VERSION_STR ADIOS_BUILD_TAG "  build " __DATE__ " " __TIME__));
+  return 0;
+}
+
+static int8_t cmd_clear(uint8_t, char**) {
+  CON.print(F("\x1b[2J\x1b[H"));   // ANSI: clear screen, home cursor
+  return 0;
+}
+
+static int8_t cmd_uptime(uint8_t, char**) { print_uptime(CON, hal_uptime_s(), false); CON.println(); return 0; }
+
+static int8_t cmd_reboot(uint8_t, char**) {
+  CON.println(F("Rebooting..."));
+  led_set(HAL_LED_GREEN, LED_OFF, 0);       // shutdown: green off
+  hal_led_write(HAL_LED_GREEN, false);
+  buzzer_set_enabled(false);                // never leave the buzzer driven across a reset
+  display_out_end();
+  display_render_now();                     // show the message before the reset
+  hal_reboot();
+}
+
+static int8_t cmd_led(uint8_t argc, char** argv) {
+  static const char usage[] PROGMEM =
+      "usage: led <red|green> <on|off|blink [ms]|heartbeat|auto>";
+  if (argc < 3) { CON.println((const __FlashStringHelper*)usage); return 1; }
+  uint8_t id;
+  if (!strcmp(argv[1], "red")) id = HAL_LED_RED;
+  else if (!strcmp(argv[1], "green")) id = HAL_LED_GREEN;
+  else { CON.println(F("LED: RED OR GREEN")); return 1; }
+
+  const char* a = argv[2];
+  LedMode m;
+  uint16_t ms = 0;
+  bool is_auto = false;
+  if (!strcmp(a, "on")) m = LED_ON;
+  else if (!strcmp(a, "off")) m = LED_OFF;
+  else if (!strcmp(a, "heartbeat")) m = LED_HEARTBEAT;
+  else if (!strcmp(a, "auto")) { m = (id == HAL_LED_GREEN) ? LED_ON : LED_OFF; is_auto = true; }
+  else if (!strcmp(a, "blink")) {
+    ms = 500;
+    if (argc > 3 && (!parse_u16(argv[3], &ms) || ms < 50 || ms > 5000)) {
+      CON.println(F("BLINK 50..5000 MS"));
+      return 1;
+    }
+    m = LED_BLINK;
+  } else { CON.println((const __FlashStringHelper*)usage); return 1; }
+
+  led_set(id, m, ms);
+  CON.print(F("LED "));
+  CON.print(id == HAL_LED_RED ? F("RED ") : F("GREEN "));
+  if (is_auto) CON.println(F("AUTO"));
+  else switch (m) {
+    case LED_ON:        CON.println(F("ON")); break;
+    case LED_OFF:       CON.println(F("OFF")); break;
+    case LED_HEARTBEAT: CON.println(F("HEARTBEAT")); break;
+    case LED_BLINK:     CON.print(F("BLINK ")); CON.println(ms); break;
+  }
+  return 0;
+}
+
+static int8_t cmd_beep(uint8_t, char**) {
+  if (!buzzer_enabled()) { CON.println(F("sound is off (use: sound on)")); return 1; }
+  buzzer_play(BZ_BEEP);
+  CON.println(F("OK"));
+  return 0;
+}
+
+static int8_t cmd_sound(uint8_t argc, char** argv) {
+  if (argc >= 2 && !strcmp(argv[1], "on"))  { buzzer_set_enabled(true);  CON.println(F("OK")); return 0; }
+  if (argc >= 2 && !strcmp(argv[1], "off")) { buzzer_set_enabled(false); CON.println(F("OK")); return 0; }
+  if (argc >= 2 && !strcmp(argv[1], "tone")) { buzzer_set_tone_mode(true);  CON.println(F("drive: tone (square wave, for passive buzzers)")); return 0; }
+  if (argc >= 2 && !strcmp(argv[1], "dc"))   { buzzer_set_tone_mode(false); CON.println(F("drive: dc (steady level, for active buzzers)")); return 0; }
+  if (argc >= 2 && !strcmp(argv[1], "test")) {
+    // Diagnostic for the unverified buzzer type: three distinct square-wave pitches, then a DC level.
+    if (!buzzer_enabled()) { CON.println(F("sound is off (use: sound on)")); return 1; }
+    buzzer_play(BZ_DIAG);
+    CON.println(F("440 880 1320 DC"));
+    return 0;
+  }
+  CON.println(F("usage: sound <on|off|tone|dc|test>"));
+  return 1;
+}
+
+static int8_t cmd_alerts(uint8_t argc, char** argv) {
+  if (argc == 2 && !strcmp(argv[1], "on"))  { shell_alerts_set(true);  CON.println(F("ALERTS ON")); return 0; }
+  if (argc == 2 && !strcmp(argv[1], "off")) { shell_alerts_set(false); CON.println(F("ALERTS OFF")); return 0; }
+  CON.println(F("usage: alerts <on|off>"));
+  return 1;
+}
+
+#if ADIOS_DEBUG
+#define LCD_USAGE "lcd <clear|status|dump|print TEXT>"
+#else
+#define LCD_USAGE "lcd <clear|status|print TEXT>"
+#endif
+
+static int8_t cmd_lcd(uint8_t argc, char** argv) {
+  static const char usage[] PROGMEM = "usage: " LCD_USAGE;
+  if (argc < 2) { CON.println((const __FlashStringHelper*)usage); return 1; }
+  if (!hal_lcd_present()) { CON.println(F("LCD NOT PRESENT")); return 1; }
+  if (!strcmp(argv[1], "clear"))  { display_clear_output(); CON.println(F("OK")); return 0; }
+  if (!strcmp(argv[1], "status")) { display_show_status();  CON.println(F("OK")); return 0; }
+#if ADIOS_DEBUG
+  if (!strcmp(argv[1], "dump"))   { display_dump(CON); return 0; }
+#endif
+  if (!strcmp(argv[1], "print")) {
+    if (argc < 3) { CON.println(F("usage: lcd print TEXT")); return 1; }
+    char buf[DISP_MSG_MAX + 1];
+    uint8_t n = 0;
+    bool trunc = false;
+    for (uint8_t i = 2; i < argc && !trunc; i++) {
+      if (i > 2) { if (n < DISP_MSG_MAX) buf[n++] = ' '; else trunc = true; }
+      for (const char* s = argv[i]; *s; s++) {
+        if (n >= DISP_MSG_MAX) { trunc = true; break; }
+        buf[n++] = *s;
+      }
+    }
+    buf[n] = 0;
+    display_show_message(buf);
+    if (trunc) { CON.print(F("TRUNCATED TO ")); CON.println(DISP_MSG_MAX); }
+    else CON.println(F("OK"));
+    return 0;
+  }
+  CON.println((const __FlashStringHelper*)usage);
+  return 1;
+}
+
+#if ADIOS_DEBUG
+// Prints N short lines through the normal (ring) path to exercise overflow handling.
+static int8_t cmd_testout(uint8_t argc, char** argv) {
+  uint16_t n;
+  if (argc != 2 || !parse_u16(argv[1], &n) || n > 99) { CON.println(F("usage: testout <0-99>")); return 1; }
+  for (uint8_t i = 1; i <= n; i++) {
+    CON.print('L');
+    if (i < 10) CON.print('0');
+    CON.print(i);
+    CON.println(F(" ring test"));
+  }
+  return 0;
+}
+// Times real LCD writes: 20 alternating full frames (2 x 16 cells). Result in microseconds.
+static int8_t cmd_lcdbench(uint8_t, char**) {
+  if (!hal_lcd_present()) { CON.println(F("LCD NOT PRESENT")); return 1; }
+  char row[16];                              // built on the stack: literals would cost static SRAM
+  uint32_t t0 = micros();
+  for (uint8_t i = 0; i < 20; i++) {
+    for (uint8_t k = 0; k < 16; k++) row[k] = (char)((i & 1) ? 'A' + k : 'a' + k);
+    hal_lcd_write(0, 0, row, 16);
+    for (uint8_t k = 0; k < 16; k++) row[k] = (char)((i & 1) ? '0' + (k % 10) : '9' - (k % 10));
+    hal_lcd_write(0, 1, row, 16);
+  }
+  uint32_t full = (micros() - t0) / 20;
+  t0 = micros();
+  for (uint8_t i = 0; i < 20; i++) { row[0] = (i & 1) ? 'x' : 'y'; hal_lcd_write(5, 0, row, 1); }
+  uint32_t one = (micros() - t0) / 20;
+  display_invalidate();                      // we scribbled on the LCD: repaint on the next render
+  CON.print(F("full frame (32 cells): ")); CON.print(full); CON.println(F(" us"));
+  CON.print(F("single cell write    : ")); CON.print(one); CON.println(F(" us"));
+  CON.print(F("I2C clock            : ")); CON.print((uint32_t)LCD_I2C_HZ); CON.println(F(" Hz"));
+  CON.print(F("NACKs in 2000 writes : ")); CON.println(hal_lcd_i2c_soak(2000));
+  return 0;
+}
+// Same long sentence through the ring path (word wrap while capturing).
+static int8_t cmd_testwrap(uint8_t, char**) {
+  CON.println((const __FlashStringHelper*)WRAP_TEXT);
+  return 0;
+}
+#endif
+
+// -------------------------------------------------------------------- table
+// Plain commands set `fn`; pageable listings set `gen` (fn = null, or fn used when arguments
+// are given). `sh` is the complete compact LCD line shown by `help` (<= 15 characters).
+struct Cmd { const char* name; CmdFn fn; const char* help; LineGen gen; const char* sh; };
+
+#define DEFSTR(id, name, help, sh) \
+  static const char n_##id[] PROGMEM = name; \
+  static const char h_##id[] PROGMEM = help; \
+  static const char s_##id[] PROGMEM = sh;
+
+DEFSTR(help,    "help",    "list commands; help <cmd> for detail",             "help:commands")
+DEFSTR(version, "version", "show version and build time",                      "version:build")
+DEFSTR(about,   "about",   "about AdiOS",                                      "about:AdiOS")
+DEFSTR(clear,   "clear",   "clear terminal",                                   "clear:screen")
+DEFSTR(uptime,  "uptime",  "time since boot",                                  "uptime:time up")
+DEFSTR(sysinfo, "sysinfo", "hardware/firmware facts",                          "sysinfo:HW info")
+DEFSTR(status,  "status",  "runtime state",                                    "status:state")
+DEFSTR(mem,     "mem",     "SRAM accounting",                                  "mem:RAM usage")
+DEFSTR(reboot,  "reboot",  "watchdog reset",                                   "reboot:restart")
+DEFSTR(led,     "led",     "led <red|green> <on|off|blink [ms]|heartbeat|auto>", "led:red/green")
+DEFSTR(beep,    "beep",    "short beep",                                       "beep:one beep")
+DEFSTR(sound,   "sound",   "sound <on|off|tone|dc|test>; test = 440/880/1320 Hz then DC", "sound:buzzer")
+DEFSTR(alerts,  "alerts",  "alerts <on|off> (red pulse+beep on error)",        "alerts:on/off")
+DEFSTR(lcd,     "lcd",     LCD_USAGE,                                          "lcd:text/clear")
+#if ADIOS_DEBUG
+DEFSTR(testout, "testout", "testout <0-99>: ring overflow test (debug build)", "testout:ring")
+DEFSTR(testwrap, "testwrap", "word-wrap test through the ring path (debug build)", "testwrap:ring")
+DEFSTR(testwrapg, "testwrapg", "word-wrap test through a generator (debug build)", "testwrapg:gen")
+DEFSTR(lcdbench, "lcdbench", "time LCD writes (debug build)", "lcdbench:time")
+#endif
+
+static const Cmd cmds[] PROGMEM = {
+  { n_help,    cmd_help,    h_help,    gen_help,    s_help    },
+  { n_version, cmd_version, h_version, nullptr,     s_version },
+  { n_about,   nullptr,     h_about,   gen_about,   s_about   },
+  { n_clear,   cmd_clear,   h_clear,   nullptr,     s_clear   },
+  { n_uptime,  cmd_uptime,  h_uptime,  nullptr,     s_uptime  },
+  { n_sysinfo, nullptr,     h_sysinfo, gen_sysinfo, s_sysinfo },
+  { n_status,  nullptr,     h_status,  gen_status,  s_status  },
+  { n_mem,     nullptr,     h_mem,     gen_mem,     s_mem     },
+  { n_reboot,  cmd_reboot,  h_reboot,  nullptr,     s_reboot  },
+  { n_led,     cmd_led,     h_led,     nullptr,     s_led     },
+  { n_beep,    cmd_beep,    h_beep,    nullptr,     s_beep    },
+  { n_sound,   cmd_sound,   h_sound,   nullptr,     s_sound   },
+  { n_alerts,  cmd_alerts,  h_alerts,  nullptr,     s_alerts  },
+  { n_lcd,     cmd_lcd,     h_lcd,     nullptr,     s_lcd     },
+#if ADIOS_DEBUG
+  { n_testout, cmd_testout, h_testout, nullptr,     s_testout },
+  { n_testwrap, cmd_testwrap, h_testwrap, nullptr,  s_testwrap },
+  { n_testwrapg, nullptr,   h_testwrapg, gen_wraptest, s_testwrapg },
+  { n_lcdbench, cmd_lcdbench, h_lcdbench, nullptr,   s_lcdbench },
+#endif
+};
+#define NCMDS (sizeof(cmds) / sizeof(cmds[0]))
+
+// Compact form for the LCD ("name:what"); full form with usage on serial.
+static bool gen_help(uint8_t i, Print& o, bool lcd) {
+  if (i >= NCMDS) return false;
+  if (lcd) { o.print((const __FlashStringHelper*)pgm_read_word(&cmds[i].sh)); return true; }
+  o.print(F("  "));
+  const char* nm = (const char*)pgm_read_word(&cmds[i].name);
+  o.print((const __FlashStringHelper*)nm);
+  for (uint8_t k = strlen_P(nm); k < 8; k++) o.print(' ');
+  o.print((const __FlashStringHelper*)pgm_read_word(&cmds[i].help));
+  return true;
+}
+
+// help <cmd>: one detailed line for a single command.
+static int8_t cmd_help(uint8_t argc, char** argv) {
+  if (argc < 2) return 0;
+  for (uint8_t i = 0; i < NCMDS; i++) {
+    if (strcmp_P(argv[1], (const char*)pgm_read_word(&cmds[i].name)) == 0) {
+      CON.println((const __FlashStringHelper*)pgm_read_word(&cmds[i].help));
+      return 0;
+    }
+  }
+  CON.print(F("NO HELP: "));
+  CON.println(argv[1]);
+  return 1;
+}
+
+int8_t commands_dispatch(uint8_t argc, char** argv) {
+  for (uint8_t i = 0; i < NCMDS; i++) {
+    const char* nm = (const char*)pgm_read_word(&cmds[i].name);
+    if (strcmp_P(argv[0], nm) != 0) continue;
+
+    CmdFn fn = (CmdFn)pgm_read_word(&cmds[i].fn);
+    LineGen g = (LineGen)pgm_read_word(&cmds[i].gen);
+    if (g && (!fn || argc == 1)) {
+      // Serial gets the whole (long-form) listing now. The LCD does NOT copy it: it keeps
+      // the generator and re-runs it, in compact form, as the user scrolls.
+      hal_console_capture(false);
+      take_snapshot();
+      display_set_generator(g);
+      for (uint8_t k = 0; g(k, CON, false); k++) CON.println();
+      return 0;
+    }
+    return fn(argc, argv);
+  }
+  return CMD_UNKNOWN;
+}

@@ -1,0 +1,47 @@
+"""Compile a sketch with arduino-cli and print flash/SRAM usage.
+
+    python tools\\build.py [--sketch adios|diagnostics] [--fqbn arduino:avr:uno]
+"""
+import argparse
+import re
+import subprocess
+import sys
+
+from _common import BUILD_DIR, SKETCHES, add_common_args, arduino_cli
+
+
+def build_dir_for(sketch: str, debug: bool):
+    return BUILD_DIR / (sketch + ("-debug" if debug else ""))
+
+
+# -mcall-prologues: shared function prologues/epilogues, -414 B measured (LTO needs it at link time too)
+SIZE_FLAGS = "-mcall-prologues"
+
+
+def build(sketch: str, fqbn: str, debug: bool = False) -> int:
+    out_dir = build_dir_for(sketch, debug)
+    cmd = [arduino_cli(), "compile", "--fqbn", fqbn, "--warnings", "more",
+           "--build-path", str(out_dir)]
+    cpp_flags = SIZE_FLAGS + (" -DADIOS_DEBUG=1" if debug else "")
+    cmd += ["--build-property", f"compiler.c.extra_flags={SIZE_FLAGS}",
+            "--build-property", f"compiler.cpp.extra_flags={cpp_flags}",
+            "--build-property", f"compiler.c.elf.extra_flags={SIZE_FLAGS}"]
+    cmd.append(str(SKETCHES[sketch]))
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    sys.stdout.write(r.stdout)
+    if r.returncode:
+        sys.stderr.write(r.stderr)
+        return r.returncode
+    m = re.search(r"uses (\d+) bytes \((\d+)%\).*?Maximum is (\d+)", r.stdout, re.S)
+    v = re.search(r"Global variables use (\d+) bytes \((\d+)%\)", r.stdout)
+    if m and v:
+        print(f"\n[{sketch}{' DEBUG' if debug else ''}] flash {m.group(1)}/{m.group(3)} B ({m.group(2)}%)  "
+              f"static SRAM {v.group(1)}/2048 B ({v.group(2)}%)")
+    return 0
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    add_common_args(ap)
+    a = ap.parse_args()
+    sys.exit(build(a.sketch, a.fqbn, a.debug))
