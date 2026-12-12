@@ -6,6 +6,9 @@
 #include "pool.h"
 #include "sched.h"
 #include "tasks.h"
+#if ADIOS_VM
+#include "xmem.h"
+#endif
 
 static uint8_t fault_code;
 
@@ -92,5 +95,8 @@ void kernel_poll(void) {
   indicators_poll();
   sched_poll(hal_millis(), hal_micros);
   display_poll();
+#if ADIOS_VM
+  xmem_poll();
+#endif
   shell_poll();
 }

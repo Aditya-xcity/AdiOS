@@ -1,7 +1,7 @@
 // Melody format and timing: pure C++ (host unit-tested), no hardware.
 //
 // One byte per note:  bits 7..3 = pitch (0 = rest, 1..30 = semitones above C4, so 1 = C4, 10 = A4,
-// 13 = C5, 30 = F#6), bits 2..0 = duration code (units of a sixteenth note: 1,2,3,4,6,8,12,16).
+// 13 = C5, 25 = C6, 30 = F6), bits 2..0 = duration code (units of a sixteenth note: 1,2,3,4,6,8,12,16).
 // A song is a PROGMEM array of such bytes plus a tempo (quarter notes per minute). A sixteenth
 // note lasts 15000/tempo ms. Songs are never copied to SRAM: notes are read one at a time.
 // Future host-supplied songs use the same byte format (the laptop sends raw bytes only).

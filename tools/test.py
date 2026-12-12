@@ -124,11 +124,28 @@ def run_host_terminal() -> bool:
     return ok
 
 
+def run_host_bridge() -> bool:
+    """Unit tests of the (not yet connected) storage bridge; no serial port involved."""
+    r = subprocess.run([sys.executable, str(ROOT / "tests" / "host" / "test_bridge.py")], capture_output=True, text=True)
+    tail = (r.stderr.strip().splitlines() or [""])[-1]
+    print(f"storage bridge unit tests: {tail}")
+    if r.returncode != 0:
+        print(r.stderr[-1500:])
+    return r.returncode == 0
+
+
+def run_host_songpack() -> bool:
+    r = subprocess.run([sys.executable, str(ROOT / "tests" / "host" / "test_songpack.py")], capture_output=True, text=True)
+    print("song packer unit tests:", (r.stderr.strip().splitlines() or [""])[-1])
+    return r.returncode == 0
+
+
 def run_host() -> bool:
-    a = run_host_cpp()
+    a = run_host_cpp() and run_host_songpack()
     b = run_host_terminal()
+    d = run_host_bridge()
     c = run_host_mutation()
-    return a and b and c
+    return a and b and c and d
 
 
 # ========================================================================== device helpers
@@ -361,11 +378,11 @@ def run_device(port, baud) -> bool:
     r = d.run("jobs");                          check("jobs with no tasks", "NO TASKS" in r, r)
     r = d.run("run");                           check("run without arguments gives usage", "usage" in r, r)
     r = d.run("run bogus");                     check("unknown task type", "BAD TASK" in r, r)
-    r = d.run("run timer");                     check("timer needs seconds", "BAD ARGUMENT" in r, r)
-    r = d.run("run timer 0");                   check("timer of 0 s rejected", "BAD ARGUMENT" in r, r)
-    r = d.run("run count 50");                  check("counter period below 100 ms rejected", "BAD ARGUMENT" in r, r)
-    r = d.run("run led purple");                check("led task needs red|green", "BAD ARGUMENT" in r, r)
-    r = d.run("run led red 10");                check("led period below 50 ms rejected", "BAD ARGUMENT" in r, r)
+    r = d.run("run timer");                     check("timer needs seconds, message shows the range", "usage: run timer 1..65535 sec" in r, r)
+    r = d.run("run timer 0");                   check("timer of 0 s rejected with its range", "1..65535 sec" in r, r)
+    r = d.run("run count 50");                  check("counter period below 100 ms rejected with its range", "100..60000 ms" in r, r)
+    r = d.run("run led purple");                check("led task needs red|green (usage with range)", "run led red|green [50..5000 ms]" in r, r)
+    r = d.run("run led red 10");                check("led period below 50 ms rejected with its range", "50..5000 ms" in r, r)
     rows, r = ps_rows();                        check("failed run commands leave no task behind", not rows, r)
 
     # --- counter: advances without blocking the shell; value measured against wall-clock time
@@ -406,6 +423,13 @@ def run_device(port, baud) -> bool:
     r = d.run("jobs");                          check("jobs hides ended tasks", f"{p1:02d} COUNT" not in r, r)
     r = d.run(f"kill {p1}");                    check("killing an ended task is refused", "WRONG STATE" in r, r)
     r = d.run(f"pause {p1}");                   check("pausing an ended task is refused", "WRONG STATE" in r, r)
+    r = d.run("kill all");                      check("kill all with nothing running", "KILLED 0 TASKS" in r, r)
+    d.run("run count 100"); d.run("run timer 600"); d.run("run led red 500")
+    r = d.run("kill all");                      check("kill all ends every task", "KILLED 3 TASKS" in r, r)
+    r = d.run("jobs");                          check("nothing left after kill all", "NO TASKS" in r, r)
+    d.run("run count 100")
+    r = d.run("kill all");                      check("kill all grammar for one task", "KILLED 1 TASK" in r and "TASKS" not in r, r)
+    r = d.run("kill all now");                  check("kill all with extra words is usage", "usage: kill" in r, r)
     r = d.run("kill 99");                       check("killing an unknown pid", "NO TASK 99" in r, r)
     r = d.run("kill");                          check("kill without a pid gives usage", "usage" in r, r)
     r = d.run("kill abc");                      check("kill with a non-number gives usage", "usage" in r, r)
@@ -492,12 +516,16 @@ def run_device(port, baud) -> bool:
     r = d.run("song stop");                     check("song stop when nothing plays", "NOT PLAYING" in r, r)
     r = d.run("song pause");                    check("song pause when nothing plays", "NOT PLAYING" in r, r)
     r = d.run("song resume");                   check("song resume when nothing plays", "NOT PLAYING" in r, r)
-    r = d.run("song play 0");                   check("song 0 is invalid", "BAD ARGUMENT" in r, r)
-    r = d.run("song play 99");                  check("song 99 is invalid", "BAD ARGUMENT" in r, r)
+    r = d.run("song play 0");                   check("song 0 is invalid, range shown", "song [play] 1..5" in r, r)
+    r = d.run("song play 99");                  check("song 99 is invalid, range shown", "song [play] 1..5" in r, r)
+    r = d.run("song 3");                        check("'song 3' is shorthand for 'song play 3'", "PLAY 3" in r, r)
+    d.run("song stop")
+    r = d.run("song 0");                        check("'song 0' shows the valid range", "song [play] 1..5" in r, r)
+    r = d.run("song 3 4");                      check("'song 3 4' is a usage error, not a silent play", "usage: song" in r, r)
     r = d.run("song play");                     check("song play without id gives usage", "usage" in r, r)
     r = d.run("song play abc");                 check("song play with a non-number gives usage", "usage" in r, r)
     r = d.run("song dance");                    check("unknown song subcommand gives usage", "usage" in r, r)
-    r = d.run("run song");                      check("run song without id is a bad argument", "BAD ARGUMENT" in r, r)
+    r = d.run("run song");                      check("run song without id shows the range", "run song 1..5" in r, r)
     r = d.run("run");                           check("run usage mentions song", "song ID" in r, r)
     d.run("sound off")
     r = d.run("song play 1");                   check("no song starts while sound is off", "SOUND OFF" in r, r)

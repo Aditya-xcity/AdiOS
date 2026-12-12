@@ -45,6 +45,7 @@ static bool led_wanted(Led& l, uint32_t now) {
   }
 }
 
+#if ADIOS_BUZZER
 // -------------------------------------------------------------- buzzer
 struct BzStep { uint16_t freq; uint16_t ms; };   // ms == 0 terminates; freq == 0 is silence
 
@@ -80,6 +81,7 @@ static void bz_stop(void) {
   BZ_HW(hal_buzzer_silence());
 }
 
+#define BZ_NEXT() bz_cur++
 static void bz_apply(void) {
   uint16_t ms = pgm_read_word(&bz_cur->ms);
   uint16_t f  = pgm_read_word(&bz_cur->freq);
@@ -135,6 +137,25 @@ void buzzer_set_enabled(bool on) {
 bool buzzer_enabled(void)        { return bz_enabled; }
 void buzzer_set_tone_mode(bool t) { bz_stop(); bz_tone = t; }
 bool buzzer_tone_mode(void)      { return bz_tone; }
+#else   // ADIOS_BUZZER == 0: profile without sound. Same API, nothing is ever driven.
+bool    buzzer_play(BuzzPattern) { return false; }
+bool    buzzer_note(uint8_t, uint16_t) { return false; }
+void    buzzer_release(uint8_t) {}
+uint8_t buzzer_owner(void) { return BZ_OWNER_NONE; }
+#if ADIOS_DEBUG
+void    buzzer_test_mute(bool) {}
+#endif
+void    buzzer_set_enabled(bool) {}
+bool    buzzer_enabled(void) { return false; }
+void    buzzer_set_tone_mode(bool) {}
+bool    buzzer_tone_mode(void) { return false; }
+#define bz_stop() ((void)0)
+#define bz_playing false
+#define bz_start 0
+#define bz_ms 0
+#define bz_apply() ((void)0)
+#define BZ_NEXT() ((void)0)
+#endif
 
 // ---------------------------------------------------------------- core
 void indicators_init(void) {
@@ -157,7 +178,7 @@ void indicators_poll(void) {
     }
   }
   if (bz_playing && time_elapsed(now, bz_start, bz_ms)) {
-    bz_cur++;
+    BZ_NEXT();
     bz_apply();
   }
 }

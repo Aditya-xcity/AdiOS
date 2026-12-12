@@ -20,6 +20,10 @@ Ctrl+C            0x03  cancel line, new prompt        close viewer
 Ctrl+U            0x15  erase the line                 -
 Ctrl+L            0x0C  clear terminal display         clear terminal display
 Ctrl+]            exit this terminal (nothing is sent)
+
+External memory: when the Arduino asks (shell command `link up`) this terminal switches to 250000 baud, sends keys
+as KEY frames and serves the Arduino's memory requests from laptop RAM. It never decides anything; it falls back
+to 9600 after 4 s without a frame.
 """
 import argparse
 import os
@@ -29,6 +33,8 @@ import time
 import serial
 
 from _common import DEFAULT_BAUD, DEFAULT_PORT
+from hostlink import HostLink
+from storage_bridge import Bridge
 
 try:
     import msvcrt
@@ -82,6 +88,7 @@ def main():
     ap.add_argument("--port", default=DEFAULT_PORT)
     ap.add_argument("--baud", type=int, default=DEFAULT_BAUD)
     ap.add_argument("--color", choices=COLORS, default="green")
+    ap.add_argument("--capacity", type=int, default=1024, help="external memory offered to the Arduino, in KB (default 1024)")
     ap.add_argument("--no-reset", action="store_true", help="try not to reset the board on connect")
     a = ap.parse_args()
 
@@ -91,12 +98,17 @@ def main():
     print(f"[AdiOS terminal on {a.port} @ {a.baud}. Ctrl+] to exit]")
 
     ser = None
+    link = None
+    keys = None
+    bridge = Bridge(capacity=a.capacity * 1024)      # laptop RAM that the Arduino may use as external memory
     warned = False
     try:
         while True:
             if ser is None:
                 try:
                     ser = open_port(a.port, a.baud, not a.no_reset)
+                    link = HostLink(ser, bridge, log=lambda m: print(f"\n[{m}]"))
+                    keys = type("Keys", (), {"write": staticmethod(link.send_keys)})
                     print(f"\n[connected to {a.port}]")
                     warned = False
                 except (serial.SerialException, OSError):
@@ -106,12 +118,12 @@ def main():
                     time.sleep(1)
                     continue
             try:
-                data = ser.read(ser.in_waiting) if ser.in_waiting else b""
+                data = link.poll()
                 if data:
                     out.write(data.decode("ascii", "replace"))
                     out.flush()
                 while msvcrt.kbhit():
-                    if not handle_key(ser, msvcrt.getwch()):
+                    if not handle_key(keys, msvcrt.getwch()):
                         return
             except (serial.SerialException, OSError):
                 print("\n[disconnected - reconnecting]")

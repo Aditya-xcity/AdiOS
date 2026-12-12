@@ -134,6 +134,13 @@ int8_t pool_write(uint8_t owner, uint8_t handle, uint16_t off, const uint8_t* sr
   return POOL_OK;
 }
 
+const uint8_t* pool_data(uint8_t owner, uint8_t handle, uint16_t len) {
+  uint8_t i;
+  if (resolve(owner, handle, &i) != POOL_OK) return 0;
+  if (len > (uint16_t)run_len[i] * POOL_BLOCK_SIZE) return 0;
+  return &pool[i][0];
+}
+
 uint8_t pool_owner_of(uint8_t handle) {
   if (handle > 63) return 0xFF;
   uint8_t i = handle & 7;

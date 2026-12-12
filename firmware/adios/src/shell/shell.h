@@ -27,7 +27,7 @@ void shell_alerts_set(bool on);
 // 0x1E is reserved for future frame start; ignored.
 
 // Background notifications (serial only, never the LCD, so they cannot disturb the editor or viewer).
-enum { NOTE_TIMER_DONE = 0, NOTE_SONG_DONE, NOTE_COUNT };
+enum { NOTE_TIMER_DONE = 0, NOTE_SONG_DONE, NOTE_LINK_LOST, NOTE_COUNT };
 void shell_notify(uint8_t pid, uint8_t code);
 
 void commands_print_sched_error(int8_t r);          // shared message text for task/song start errors

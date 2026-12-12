@@ -110,6 +110,65 @@ MUTANTS = [
      "N(C4,U4),N(C4,U4),N(G4,U4),N(G4,U4),", "N(C4,U4),N(C4,U4),N(F4,U4),N(G4,U4),"),
     ("test_music.cpp", "kernel/songs.cpp", "transcription typo: Jingle Bells bar length",
      "N(G4,U4),N(G4,U4),N(F4,U4),N(D4,U4),  N(C4,U16),", "N(G4,U4),N(G4,U4),N(F4,U4),N(D4,U8),  N(C4,U16),"),
+    # ---- virtual memory ----
+    ("test_vm.cpp", "kernel/vm.cpp", "FIFO refreshes the age on a hit (behaves like LRU)",
+     "if (vm.policy == VM_LRU) make_newest((uint8_t)slot, vm.f[slot].age);", "make_newest((uint8_t)slot, vm.f[slot].age);"),
+    ("test_vm.cpp", "kernel/vm.cpp", "LRU never refreshes on a hit (behaves like FIFO)",
+     "if (vm.policy == VM_LRU) make_newest((uint8_t)slot, vm.f[slot].age);", "if (0) make_newest((uint8_t)slot, vm.f[slot].age);"),
+    ("test_vm.cpp", "kernel/vm.cpp", "writes do not mark the frame dirty",
+     "      vm.f[slot].flags |= FL_DIRTY;" + NL, ""),
+    ("test_vm.cpp", "kernel/vm.cpp", "dirty frames evicted without write-back (data loss)",
+     "if ((fr->flags & FL_DIRTY) && !writeback((uint8_t)slot)) { tried |= (uint8_t)(1u << slot); continue; }", ""),
+    ("test_vm.cpp", "kernel/vm.cpp", "failed write-back not marked pinned",
+     "    vm.f[slot].flags |= FL_PINNED;" + NL, ""),
+    ("test_vm.cpp", "kernel/vm.cpp", "write-back leaves the frame dirty",
+     "vm.f[slot].flags &= (uint8_t)~(FL_DIRTY | FL_PINNED);", "vm.f[slot].flags &= (uint8_t)~FL_PINNED;"),
+    ("test_vm.cpp", "kernel/vm.cpp", "range check removed",
+     "  if (addr >= vm.capacity || n > vm.capacity - addr) return VM_E_RANGE;" + NL, ""),
+    ("test_vm.cpp", "kernel/vm.cpp", "offline manager keeps calling the backend",
+     "  if (vm.offline) return VM_E_OFFLINE;                     // do not stall on a dead link" + NL, ""),
+    ("test_vm.cpp", "kernel/vm.cpp", "repeated failures never go offline",
+     "if (++vm.fail_streak >= VM_OFFLINE_AFTER) vm.offline = true;", ""),
+    ("test_vm.cpp", "kernel/vm.cpp", "lost page reported as a plain I/O error",
+     "    if (r != BE_OK) return r == BE_E_LOST ? VM_E_LOST : VM_E_OFFLINE;", "    if (r != BE_OK) return VM_E_OFFLINE;"),
+    ("test_vm.cpp", "kernel/vm.cpp", "access chunk not clamped at the end of the request",
+     "    if (chunk > n) chunk = (uint8_t)n;" + NL, ""),
+    ("test_vm.cpp", "kernel/vm.cpp", "shrinking the frame set loses dirty data",
+     "  for (uint8_t i = n; i < vm.limit; i++) {                 // leaving use: save dirty data first" + NL +
+     "    if ((vm.f[i].flags & (FL_VALID | FL_DIRTY)) == (FL_VALID | FL_DIRTY) && !writeback(i)) return VM_E_OFFLINE;" + NL + "  }" + NL, ""),
+    ("test_vm.cpp", "kernel/vm.cpp", "partial write re-creates a lost page",
+     "slot = fault(vpage, (wr && off == 0 && chunk == VM_PAGE_SIZE) ? wr : 0);", "slot = fault(vpage, wr);"),
+    ("test_vm.cpp", "kernel/vm.cpp", "hits are not counted",
+     "if (vm.c.hits != 0xFFFFFFFFUL) vm.c.hits++;", ""),
+    ("test_vm.cpp", "kernel/vm.cpp", "full-page overwrite still fetches the old page",
+     "  if (fill) {", "  if (0) {"),
+    ("test_vm.cpp", "kernel/vm.cpp", "partial write skips the fetch (invents the rest of the page)",
+     "    } else {" + NL + "      int8_t r = vm.be.read", "    } else if (0) {" + NL + "      int8_t r = vm.be.read"),
+    ("test_vm.cpp", "kernel/vm.cpp", "dirty victim's frame reused without write-back",
+     "if ((fr->flags & FL_DIRTY) && !writeback((uint8_t)slot)) {", "if (0) {"),
+    # ---- link protocol ----
+    ("test_link.cpp", "kernel/link.cpp", "CRC polynomial wrong", "^ 0x1021)", "^ 0x1020)"),
+    ("test_link.cpp", "kernel/link.cpp", "frame CRC not checked", "if (c != got) {", "if (0) {"),
+    ("test_link.cpp", "kernel/link.cpp", "oversize length not rejected", "if (rx->fn == 4 && rx->fb[3] > LINK_MAX_PAYLOAD) { rescan(rx); continue; }", ""),
+    ("test_link.cpp", "kernel/link.cpp", "rescan discards the bytes it swallowed", "uint8_t rest = (uint8_t)(rx->fn - i);", "uint8_t rest = 0;"),
+    ("test_link.cpp", "kernel/link.cpp", "stalled partial frame never abandoned", "if (c->rx.fn && (uint32_t)(now - last_byte) >= 20) {", "if (0) {"),
+    ("test_link.cpp", "kernel/link.cpp", "reply sequence number not checked (stale reply accepted)", "if (c->rx.seq == seq && (c->rx.type == want", "if ((c->rx.type == want"),
+    ("test_link.cpp", "kernel/link.cpp", "one attempt too many", "attempt < c->attempts; attempt++", "attempt < c->attempts + 1; attempt++"),
+    ("test_link.cpp", "kernel/link.cpp", "retry gets a fresh sequence number (write applied twice)", "    if (attempt) sat(&c->stats.retries);", "    if (attempt) { sat(&c->stats.retries); seq = ++c->seq; fl = link_encode(type, seq, payload, n, frame); }"),
+    ("test_link.cpp", "kernel/link.cpp", "write confirmation CRC ignored", "(uint16_t)(c->rx.payload[1] | (c->rx.payload[2] << 8)) != mine", "false"),
+    ("test_link.cpp", "kernel/link.cpp", "session change not handled", "if (st == LS_SESSION) {", "if (0) {"),
+    ("test_link.cpp", "kernel/link.cpp", "lost page reported as plain I/O error", "return st == LS_LOST ? BE_E_LOST : BE_E_IO;", "return BE_E_IO;"),
+    ("test_link.cpp", "kernel/link.cpp", "KEY frames lost while a transaction waits",
+     "if (c->rx.type == LT_KEY) { key_frame(c); got", "if (c->rx.type == LT_KEY) { got"),
+    ("test_link.cpp", "kernel/link.cpp", "a late reply's payload is queued as keystrokes",
+     "if (c->rx.type == LT_KEY) key_frame(c); else sat(&c->stats.late_discarded);", "key_frame(c);"),
+    ("test_link.cpp", "kernel/link.cpp", "key queue can overrun",
+     "    if (n == c->kt) break;", ""),
+    ("test_link.cpp", "kernel/link.cpp", "baud ACK echo not verified",
+     "return memcmp(c->rx.payload, p, 4) == 0;", "return true;"),
+    ("test_link.cpp", "kernel/link.cpp", "pump work not bounded",
+     "while (used < max) {", "while (1) {"),
+    ("test_link.cpp", "kernel/link.cpp", "timeout compare not wrap-safe", "if ((uint32_t)(now - t0) >= c->timeout_ms) break;", "if (now >= t0 + c->timeout_ms) break;"),
 ]
 
 
@@ -136,7 +195,10 @@ def build_and_run(test_name, mutated_root, extra_defs):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         return "build-error", r.stderr[-300:]
-    r = subprocess.run([str(exe)], capture_output=True, text=True)
+    try:
+        r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return "fail", "timeout (a hang counts as detected)"
     return ("pass" if r.returncode == 0 else "fail"), r.stdout[-200:]
 
 

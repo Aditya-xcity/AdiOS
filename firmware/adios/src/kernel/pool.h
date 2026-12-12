@@ -37,6 +37,7 @@ int8_t pool_alloc(uint8_t owner, uint16_t size, uint8_t* handle);    // contiguo
 int8_t pool_free(uint8_t owner, uint8_t handle);
 int8_t pool_read(uint8_t owner, uint8_t handle, uint16_t off, uint8_t* dst, uint8_t n);
 int8_t pool_write(uint8_t owner, uint8_t handle, uint16_t off, const uint8_t* src, uint8_t n);
+const uint8_t* pool_data(uint8_t owner, uint8_t handle, uint16_t len);   // read-only pointer into an allocation (null if invalid): lets a caller use a block without copying
 uint8_t pool_free_owner(uint8_t owner);          // release everything an owner holds; returns blocks freed
 bool   pool_check(void);                         // structural invariants hold?
 uint8_t pool_owner_of(uint8_t handle);           // 0xFF if the handle is not live

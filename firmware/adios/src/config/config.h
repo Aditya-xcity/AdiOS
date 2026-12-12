@@ -22,6 +22,37 @@
 #define ADIOS_MUSIC 1
 #endif
 
+// Buzzer driver (patterns, ownership, tone). 0 = profile without sound; the API stays, nothing is driven.
+#ifndef ADIOS_BUZZER
+#define ADIOS_BUZZER 1
+#endif
+
+// alloc / free / blocks shell commands (pool diagnostics). 0 in the external-memory profile to save flash.
+#ifndef ADIOS_POOLCMDS
+#define ADIOS_POOLCMDS 1
+#endif
+
+// Phase 3 preparation (virtual-memory manager, link protocol). Host-tested only; not linked into the firmware yet.
+#ifndef ADIOS_VM
+#define ADIOS_VM 0
+#endif
+// AdiScript interpreter (phase 4): line-numbered BASIC-style programs stored in EEPROM, run as a scheduler task.
+#ifndef ADIOS_LANG
+#define ADIOS_LANG 0
+#endif
+
+// Link tuning (docs/LINK_PROTOCOL.md). The fast rate is NEGOTIATED; 9600 is always the fallback.
+#define LINK_FAST_BAUD       250000UL
+#define LINK_TIMEOUT_MS      1000       // per attempt; host stalls of up to 1.4 s were measured, so a single miss is not a failure
+#define LINK_ATTEMPTS        3          // bounded retries (same sequence number each time)
+#define LINK_NEGOTIATE_MS    400        // waiting for a baud ACK from a terminal that may not be a bridge
+#define LINK_SWITCH_MS       60         // quiet time after switching, so the host has switched too
+#define LINK_YIELD_MIN_GAP   260        // bytes of free stack below which a waiting transaction does no scheduler/LCD work
+#define LINK_PING_MS         1000       // keep-alive when the link is idle
+#define LINK_PING_TIMEOUT_MS 300
+#define LINK_PING_FAILS      3          // consecutive missed pings before falling back to 9600
+#define LINK_CACHE_FRAMES    4          // page frames taken from the shared pool
+
 // ---- Default behaviour: quiet. Overridable at runtime (`alerts`, `sound`). ----
 #define BOOT_SOUND_DEFAULT 0   // 1 = play boot chirp
 #define ALERTS_DEFAULT     0   // 1 = red pulse + error beep on command errors
