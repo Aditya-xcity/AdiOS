@@ -8,6 +8,9 @@
 #include "../kernel/sched.h"
 #include "../kernel/tasks.h"
 #include "../kernel/syscall.h"
+#if ADIOS_LANG
+#include "../kernel/lang.h"
+#endif
 #if ADIOS_MUSIC
 #include "../kernel/music.h"
 #include "../kernel/music_core.h"
@@ -494,6 +497,12 @@ static void print_run_range(uint8_t type) {
     case TT_COUNT: CON.println(F("count [100..60000 ms]")); break;
     case TT_TIMER: CON.println(F("timer 1..65535 sec")); break;
     case TT_LED:   CON.println(F("led red|green [50..5000 ms]")); break;
+#if ADIOS_LANG
+    case TT_PROG:  CON.println(F("prog")); break;
+#endif
+#if ADIOS_CPU
+    case TT_CPU:   CON.println(F("cpu [0..65535]")); break;
+#endif
 #if ADIOS_MUSIC
     case TT_SONG:  CON.print(F("song 1..")); CON.println(music_song_count()); break;
 #endif
@@ -525,11 +534,20 @@ static int8_t cmd_run(uint8_t argc, char** argv) {
 #if ADIOS_MUSIC
     case TT_SONG: ok = argc == 3 && parse_u16(argv[2], &a); break;
 #endif
+#if ADIOS_LANG
+    case TT_PROG: ok = argc == 2; break;
+#endif
+#if ADIOS_CPU
+    case TT_CPU: ok = argc <= 3 && (argc < 3 || parse_u16(argv[2], &a)); break;
+#endif
   }
   if (type == 0xFF) { print_sched_err(SCHED_E_TYPE, 0); return 1; }
   if (!ok) { print_run_range(type); return 1; }
   uint8_t pid;
   int8_t r;
+#if ADIOS_LANG
+  if (type == TT_PROG && !lang_line_count(prog_store())) { CON.println(F("NO PROGRAM (type: 10 print 1)")); return 1; }
+#endif
 #if ADIOS_MUSIC
   if (type == TT_SONG) { int16_t pr = music_play((uint8_t)a, hal_millis()); r = pr > 0 ? SCHED_OK : (int8_t)pr; pid = (uint8_t)pr; }
   else
@@ -695,8 +713,49 @@ static int8_t cmd_corrupt(uint8_t argc, char** argv) {
 }
 #endif
 
+#if ADIOS_LANG
+// ---- AdiScript: numbered lines edit the program (kept in EEPROM); `prog` lists, runs, clears.
+bool commands_edit_line(const char* raw) {
+  const char* p = raw;
+  while (*p == ' ') p++;
+  if (*p < '0' || *p > '9') return false;
+  int8_t r = lang_edit(prog_store(), raw);
+  if (r == LS_BADLINE) CON.println(F("BAD LINE NUMBER (1..65535)"));
+  else if (r == LS_TOOLONG) { CON.print(F("LINE TOO LONG (max ")); CON.print(LANG_LINE_MAX); CON.println(')'); }
+  else if (r == LS_FULL) CON.println(F("PROGRAM FULL"));
+  return true;
+}
+
+static bool gen_prog(uint8_t i, Print& o, bool lcd) {
+  char t[LANG_LINE_MAX + 1];
+  uint16_t n = lang_get(prog_store(), i, t);
+  if (!n) { if (i == 0) { o.print(F("NO PROGRAM")); return true; } return false; }
+  o.print(n); o.print(' '); o.print(t);
+  return true;
+}
+
+static int8_t cmd_prog(uint8_t argc, char** argv) {
+  const char* sub = argc > 1 ? argv[1] : "list";
+  if (!strcmp(sub, "new")) { lang_clear(prog_store()); CON.println(F("OK")); return 0; }
+  if (!strcmp(sub, "stat")) {
+    CON.print(F("LINES ")); CON.println(lang_line_count(prog_store()));
+    CON.print(F("BYTES ")); CON.print(lang_used(prog_store())); CON.print('/'); CON.println(prog_store()->size);
+    return 0;
+  }
+  if (!strcmp(sub, "run")) { char* a[2] = { (char*)"run", (char*)"prog" }; return cmd_run(2, a); }
+  if (strcmp(sub, "list")) { CON.println(F("usage: prog [list|new|stat|run]")); return 1; }
+  hal_console_capture(false);                     // the LCD pages the listing itself, from the generator
+  display_set_generator(gen_prog);
+  for (uint8_t k = 0; gen_prog(k, CON, false); k++) CON.println();
+  return 0;
+}
+#endif
+
 #if ADIOS_VM
 #include "commands_x.h"
+#endif
+#if ADIOS_CPU
+#include "commands_cpu.h"
 #endif
 
 // -------------------------------------------------------------------- table
@@ -745,15 +804,27 @@ DEFSTR(pause,   "pause",   "pause PID: stop scheduling a task",               "p
 DEFSTR(resume,  "resume",  "resume PID: continue a paused task",              "resume:go on")
 #if ADIOS_VM
 DEFSTR(link,    "link",    "link [up|down|status]: laptop memory link (250000 baud, 9600 fallback)", "link:mem link")
+#if ADIOS_XCMDS
 DEFSTR(xalloc,  "xalloc",  "xalloc BYTES [z]: allocate external memory (z = zero it)", "xalloc:ext mem")
 DEFSTR(xfree,   "xfree",   "xfree H: release an external allocation",          "xfree:release")
 DEFSTR(xls,     "xls",     "list external allocations",                        "xls:ext allocs")
 DEFSTR(xwrite,  "xwrite",  "xwrite H OFF BYTE..: write bytes (decimal or 0x)", "xwrite:put bytes")
 DEFSTR(xread,   "xread",   "xread H OFF LEN(1..64): hex dump",                 "xread:get bytes")
 DEFSTR(xsum,    "xsum",    "xsum H: CRC-16 of a whole allocation",             "xsum:checksum")
+#endif
 DEFSTR(vmstat,  "vmstat",  "page-cache and link statistics", "vmstat:cache")
+#if ADIOS_XCMDS
 DEFSTR(swap,    "swap",    "swap [sync|drop|reset|policy fifo|lru|frames 1..4]", "swap:cache ctl")
+#endif
+#if ADIOS_XCMDS
 DEFSTR(membench, "membench", "measure cache hit, miss and write speed over the link", "membench:speed")
+#endif
+#endif
+#if ADIOS_LANG
+DEFSTR(prog,    "prog",    "prog [list|new|stat|run]: AdiScript program; type 10 print 1 to add a line", "prog:AdiScript")
+#endif
+#if ADIOS_CPU
+DEFSTR(cpu,     "cpu",     "cpu [regs|step [N]|reset [ADDR]|mem ADDR [LEN]]; run it with: run cpu [ADDR]", "cpu:AdiCPU-8")
 #endif
 #if ADIOS_DEBUG
 DEFSTR(testout, "testout", "testout <0-99>: ring overflow test (debug build)", "testout:ring")
@@ -801,15 +872,27 @@ static const Cmd cmds[] PROGMEM = {
   { n_resume,  cmd_resume,  h_resume,  nullptr,     s_resume  },
 #if ADIOS_VM
   { n_link,    cmd_link,    h_link,    nullptr,     s_link    },
+#if ADIOS_XCMDS
   { n_xalloc,  cmd_xalloc,  h_xalloc,  nullptr,     s_xalloc  },
   { n_xfree,   cmd_xfree,   h_xfree,   nullptr,     s_xfree   },
   { n_xls,     nullptr,     h_xls,     gen_xls,     s_xls     },
   { n_xwrite,  cmd_xwrite,  h_xwrite,  nullptr,     s_xwrite  },
   { n_xread,   cmd_xread,   h_xread,   nullptr,     s_xread   },
   { n_xsum,    cmd_xsum,    h_xsum,    nullptr,     s_xsum    },
+#endif
   { n_vmstat,  nullptr,     h_vmstat,  gen_vmstat,  s_vmstat  },
+#if ADIOS_XCMDS
   { n_swap,    cmd_swap,    h_swap,    nullptr,     s_swap    },
+#endif
+#if ADIOS_XCMDS
   { n_membench, cmd_membench, h_membench, nullptr,  s_membench },
+#endif
+#endif
+#if ADIOS_LANG
+  { n_prog,    cmd_prog,    h_prog,    nullptr,     s_prog    },
+#endif
+#if ADIOS_CPU
+  { n_cpu,     cmd_cpu,     h_cpu,     nullptr,     s_cpu     },
 #endif
 #if ADIOS_DEBUG
   { n_testout, cmd_testout, h_testout, nullptr,     s_testout },

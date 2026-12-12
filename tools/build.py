@@ -10,19 +10,19 @@ import sys
 from _common import BUILD_DIR, ROOT, SKETCHES, add_common_args, arduino_cli
 
 
-def build_dir_for(sketch: str, debug: bool, no_music: bool = False, vm: bool = False):
-    return BUILD_DIR / (sketch + ("-debug" if debug else "") + ("-nomusic" if no_music else "") + ("-vm" if vm else ""))
+def build_dir_for(sketch: str, debug: bool, no_music: bool = False, vm: bool = False, lang: bool = False, cpu: bool = False):
+    return BUILD_DIR / (sketch + ("-debug" if debug else "") + ("-nomusic" if no_music else "") + ("-vm" if vm else "") + ("-lang" if lang else "") + ("-cpu" if cpu else ""))
 
 
 # -mcall-prologues: shared function prologues/epilogues, -414 B measured (LTO needs it at link time too)
 SIZE_FLAGS = "-mcall-prologues -fno-inline-small-functions"
 
 
-def build(sketch: str, fqbn: str, debug: bool = False, no_music: bool = False, vm: bool = False) -> int:
-    out_dir = build_dir_for(sketch, debug, no_music, vm)
+def build(sketch: str, fqbn: str, debug: bool = False, no_music: bool = False, vm: bool = False, lang: bool = False, cpu: bool = False) -> int:
+    out_dir = build_dir_for(sketch, debug, no_music, vm, lang, cpu)
     cmd = [arduino_cli(), "compile", "--fqbn", fqbn, "--warnings", "more",
            "--build-path", str(out_dir)]
-    cpp_flags = SIZE_FLAGS + (" -DADIOS_DEBUG=1" if debug else "") + (" -DADIOS_MUSIC=0" if no_music else "") + (" -DADIOS_VM=1 -DADIOS_BUZZER=0 -DADIOS_POOLCMDS=0" if vm else "")
+    cpp_flags = SIZE_FLAGS + (" -DADIOS_DEBUG=1" if debug else "") + (" -DADIOS_MUSIC=0" if no_music else "") + (" -DADIOS_VM=1 -DADIOS_BUZZER=0 -DADIOS_POOLCMDS=0" if vm else "") + (" -DADIOS_LANG=1 -DADIOS_BUZZER=0" if lang else "") + (" -DADIOS_VM=1 -DADIOS_CPU=1 -DADIOS_XCMDS=0 -DADIOS_BUZZER=0 -DADIOS_POOLCMDS=0 -DADIOS_MUSIC=0" if cpu else "")
     if sketch == "linktest":                      # the spike reuses the production LCD driver
         cpp_flags += " -I" + str(ROOT / "firmware" / "adios" / "src").replace("\\", "/")
     cmd += ["--build-property", f"compiler.c.extra_flags={SIZE_FLAGS}",
@@ -37,7 +37,7 @@ def build(sketch: str, fqbn: str, debug: bool = False, no_music: bool = False, v
     m = re.search(r"uses (\d+) bytes \((\d+)%\).*?Maximum is (\d+)", r.stdout, re.S)
     v = re.search(r"Global variables use (\d+) bytes \((\d+)%\)", r.stdout)
     if m and v:
-        print(f"\n[{sketch}{' DEBUG' if debug else ''}{' NO-MUSIC' if no_music else ''}{' VM' if vm else ''}] flash {m.group(1)}/{m.group(3)} B ({m.group(2)}%)  "
+        print(f"\n[{sketch}{' DEBUG' if debug else ''}{' NO-MUSIC' if no_music else ''}{' VM' if vm else ''}{' LANG' if lang else ''}{' CPU' if cpu else ''}] flash {m.group(1)}/{m.group(3)} B ({m.group(2)}%)  "
               f"static SRAM {v.group(1)}/2048 B ({v.group(2)}%)")
     return 0
 
@@ -46,4 +46,4 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_common_args(ap)
     a = ap.parse_args()
-    sys.exit(build(a.sketch, a.fqbn, a.debug, a.no_music, a.vm))
+    sys.exit(build(a.sketch, a.fqbn, a.debug, a.no_music, a.vm, a.lang, a.cpu))

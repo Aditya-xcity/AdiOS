@@ -19,6 +19,7 @@
 #include <stdint.h>
 
 #define LANG_LINE_MAX   60        // characters of text per line
+#define LANG_PRINT_MAX  40        // characters one PRINT statement can produce (longer output is cut)
 #define LANG_GOSUB_MAX  4
 #define LANG_FOR_MAX    4
 #define LANG_EXPR_DEPTH 10        // nesting of parentheses/unary operators: bounds the C++ stack

@@ -52,9 +52,12 @@ static void make_newest(uint8_t slot, uint8_t old_age) {
   vm.f[slot].age = 0;
 }
 
+static uint8_t last_hit;                                      // the frame that served the previous access: sequential code and stack
+                                                              // accesses hit it again, so it is looked at first
 static int8_t find(uint16_t vpage) {
+  if (last_hit < vm.limit && (vm.f[last_hit].flags & FL_VALID) && vm.f[last_hit].vpage == vpage) return (int8_t)last_hit;
   for (uint8_t i = 0; i < vm.limit; i++)
-    if ((vm.f[i].flags & FL_VALID) && vm.f[i].vpage == vpage) return (int8_t)i;
+    if ((vm.f[i].flags & FL_VALID) && vm.f[i].vpage == vpage) return (int8_t)(last_hit = i);
   return -1;
 }
 
@@ -141,7 +144,7 @@ static int8_t access(uint32_t addr, uint8_t* rd, const uint8_t* wr, uint16_t n) 
     int8_t slot = find(vpage);
     if (slot >= 0) {
       if (vm.c.hits != 0xFFFFFFFFUL) vm.c.hits++;
-      if (vm.policy == VM_LRU) make_newest((uint8_t)slot, vm.f[slot].age);
+      if (vm.policy == VM_LRU && vm.f[slot].age) make_newest((uint8_t)slot, vm.f[slot].age);   // already the newest: nothing to reorder
     } else {
       slot = fault(vpage, (wr && off == 0 && chunk == VM_PAGE_SIZE) ? wr : 0);
       if (slot < 0) return slot;

@@ -293,7 +293,7 @@ uint8_t lang_step(LangRun* r, const LangEnv* env) {
   if (kw(&c, "END") || kw(&c, "STOP")) { at_end(&c); return r->err ? LR_ERROR : LR_END; }
 
   if (kw(&c, "PRINT")) {
-    char out[48];
+    char out[LANG_PRINT_MAX];
     uint8_t n = 0;
     skip(&c);
     while (*c.p && !r->err) {

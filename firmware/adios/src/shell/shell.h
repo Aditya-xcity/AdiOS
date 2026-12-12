@@ -27,11 +27,16 @@ void shell_alerts_set(bool on);
 // 0x1E is reserved for future frame start; ignored.
 
 // Background notifications (serial only, never the LCD, so they cannot disturb the editor or viewer).
-enum { NOTE_TIMER_DONE = 0, NOTE_SONG_DONE, NOTE_LINK_LOST, NOTE_COUNT };
+enum { NOTE_TIMER_DONE = 0, NOTE_SONG_DONE, NOTE_LINK_LOST, NOTE_PROG_DONE, NOTE_COUNT };
 void shell_notify(uint8_t pid, uint8_t code);
+bool shell_task_can_print(uint8_t n);                    // false: the UART ring is too full, try again later (never block a task)
+void shell_task_print(const char* text, uint8_t n);   // a task's own output line (serial only; the prompt and half-typed line are restored)
 
 void commands_print_sched_error(int8_t r);          // shared message text for task/song start errors
 
 // commands.cpp
+#if ADIOS_LANG
+bool commands_edit_line(const char* raw);              // a line that starts with a number edits the stored program; returns true if it was one
+#endif
 #define CMD_UNKNOWN 127
 int8_t commands_dispatch(uint8_t argc, char** argv);   // 0 = ok, CMD_UNKNOWN = no such command

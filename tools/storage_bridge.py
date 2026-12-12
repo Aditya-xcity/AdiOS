@@ -143,6 +143,15 @@ class Bridge:
         self.parser = Parser()
         self.pending_baud = None
 
+    def load_image(self, addr, data):
+        """Preloads bytes (a program image) into the store, as if they had been written: touched pages become present.
+        The Arduino still decides what to do with them; this only prepares the peripheral's contents."""
+        if addr < 0 or addr + len(data) > self.capacity:
+            raise ValueError("image does not fit in the bridge memory")
+        self.mem[addr:addr + len(data)] = data
+        for pg in range(addr // PAGE, (addr + len(data) - 1) // PAGE + 1):
+            self.present[pg] = 1
+
     def restart(self, session=None):
         """Simulates the bridge process being restarted: memory contents are gone."""
         self.__init__(self.capacity, (self.session + 1) & 0xFFFF if session is None else session)

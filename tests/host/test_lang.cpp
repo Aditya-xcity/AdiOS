@@ -107,6 +107,10 @@ static void test_statements() {
   { LangStore st = store(); Out o; LangRun r;                                 // GOSUB / RETURN
     load(st, {"10 GOSUB 100", "20 GOSUB 100", "30 PRINT \"back\"", "40 END", "100 N=N+1", "110 PRINT N", "120 RETURN"});
     CHECK(run(st, o, &r) == LR_END && o.text == "1\n2\nback\n"); }
+  { LangStore st = store(); Out o; LangRun r;                                 // many sequential calls never exhaust the return stack; nested returns unwind in order
+    load(st, {"10 FOR I=1 TO 20", "20 GOSUB 100", "30 NEXT I", "40 PRINT N", "50 GOSUB 200", "60 PRINT \"done\"", "70 END",
+              "100 N=N+1", "110 RETURN", "200 PRINT \"a\"", "210 GOSUB 300", "220 PRINT \"c\"", "230 RETURN", "300 PRINT \"b\"", "310 RETURN"});
+    CHECK(run(st, o, &r) == LR_END && o.lines.size() == 5 && o.lines[0] == "20" && o.lines[1] == "a" && o.lines[2] == "b" && o.lines[3] == "c" && o.lines[4] == "done"); }
   { LangStore st = store(); Out o; LangRun r;                                 // nested FOR, STEP, negative step
     load(st, {"10 FOR I=1 TO 3", "20 FOR J=I TO 3", "30 S=S+I*J", "40 NEXT J", "50 NEXT I", "60 PRINT S",
               "70 FOR K=10 TO 1 STEP -4", "80 PRINT K", "90 NEXT K"});

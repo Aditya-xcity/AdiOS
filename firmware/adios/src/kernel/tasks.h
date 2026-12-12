@@ -10,7 +10,18 @@ enum {
 #if ADIOS_MUSIC
   TT_SONG,           // plays a melody on the buzzer (see music.h)
 #endif
+#if ADIOS_LANG
+  TT_PROG,           // runs the stored AdiScript program (see lang.h)
+#endif
+#if ADIOS_CPU
+  TT_CPU,            // runs the virtual CPU (see cpu.h)
+#endif
   TT_NTYPES
 };
 
 void tasks_init(void);                       // registers the task types with the scheduler
+
+#if ADIOS_LANG
+#include "lang.h"
+const LangStore* prog_store(void);           // the program lives in EEPROM
+#endif

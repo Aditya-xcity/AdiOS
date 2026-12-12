@@ -89,6 +89,9 @@ def main():
     ap.add_argument("--baud", type=int, default=DEFAULT_BAUD)
     ap.add_argument("--color", choices=COLORS, default="green")
     ap.add_argument("--capacity", type=int, default=1024, help="external memory offered to the Arduino, in KB (default 1024)")
+    ap.add_argument("--image", action="append", default=[], metavar="FILE[@ADDR]",
+                    help="preload a program image (from tools/asm.py) into the bridge memory at ADDR (default 0x0100); repeatable")
+    ap.add_argument("--ram64k", action="store_true", help="define the first 64 KB of bridge memory as zeroed RAM (what the virtual CPU needs for its stack and data)")
     ap.add_argument("--no-reset", action="store_true", help="try not to reset the board on connect")
     a = ap.parse_args()
 
@@ -101,6 +104,13 @@ def main():
     link = None
     keys = None
     bridge = Bridge(capacity=a.capacity * 1024)      # laptop RAM that the Arduino may use as external memory
+    if a.ram64k:
+        bridge.load_image(0, bytes(65536))
+    for spec in a.image:
+        name, _, at = spec.partition("@")
+        data = open(name, "rb").read()
+        bridge.load_image(int(at, 0) if at else 0x0100, data)
+        print(f"[image {name}: {len(data)} bytes at 0x{int(at, 0) if at else 0x0100:04X}]")
     warned = False
     try:
         while True:

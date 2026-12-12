@@ -41,6 +41,15 @@
 #define ADIOS_LANG 0
 #endif
 
+// Virtual CPU (phase 5): needs ADIOS_VM (its 64 KB address space is the laptop's memory behind the page cache).
+#ifndef ADIOS_CPU
+#define ADIOS_CPU 0
+#endif
+// The x* memory-inspection commands (xalloc, xfree, xls, xwrite, xread, xsum, membench). 0 in the CPU profile to save flash.
+#ifndef ADIOS_XCMDS
+#define ADIOS_XCMDS 1
+#endif
+
 // Link tuning (docs/LINK_PROTOCOL.md). The fast rate is NEGOTIATED; 9600 is always the fallback.
 #define LINK_FAST_BAUD       250000UL
 #define LINK_TIMEOUT_MS      1000       // per attempt; host stalls of up to 1.4 s were measured, so a single miss is not a failure

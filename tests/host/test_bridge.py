@@ -203,6 +203,17 @@ class BridgeTests(unittest.TestCase):
         text, frames = d.feed(f)
         self.assertEqual(len(frames), 1)
 
+    def test_load_image_marks_pages_present_and_checks_bounds(self):
+        self.b.load_image(0x100, bytes(range(1, 50)))
+        _, _, p = self.call(sb.LT_READ, 1, mem_req(0x1234, 0x100, 32))
+        self.assertEqual(p, bytes([sb.LS_OK]) + bytes(range(1, 33)))
+        _, _, p = self.call(sb.LT_READ, 2, mem_req(0x1234, 0x120, 32))          # second page (partly image, rest zero)
+        self.assertEqual(p[0], sb.LS_OK)
+        _, _, p = self.call(sb.LT_READ, 3, mem_req(0x1234, 0x300, 32))          # untouched page stays unwritten
+        self.assertEqual(p, bytes([sb.LS_LOST]))
+        with self.assertRaises(ValueError):
+            self.b.load_image(self.b.capacity - 2, b"abcd")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
