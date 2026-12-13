@@ -52,6 +52,7 @@ bool    hal_lcd_present(void);
 uint8_t hal_lcd_addr(void);
 void    hal_lcd_write(uint8_t col, uint8_t row, const char* s, uint8_t n);
 void    hal_lcd_cursor(bool on, uint8_t col, uint8_t row);   // underline cursor
+void    hal_lcd_glyph(uint8_t slot, const uint8_t* rows);    // custom character 0..7 (CGRAM), 8 rows of 5 pixels
 #if ADIOS_DEBUG
 uint16_t hal_lcd_i2c_soak(uint16_t n);   // n raw transactions to the LCD; returns how many were NACKed/failed
 #endif

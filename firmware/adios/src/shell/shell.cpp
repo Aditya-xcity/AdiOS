@@ -2,6 +2,7 @@
 #include "../hal/hal.h"
 #include "../drivers/indicators.h"
 #include "../drivers/display.h"
+#include "../kernel/arcade.h"
 #include "../utils/tokenize.h"
 #include <string.h>
 #include <avr/pgmspace.h>
@@ -48,7 +49,7 @@ static void redraw_line(void) {          // prompt + text, cursor back at its po
   for (uint8_t i = cur; i < len; i++) CON.write('\b');
 }
 
-static const char note_msgs[] PROGMEM = "TIMER DONE\0SONG DONE\0LINK LOST, 9600\0PROGRAM DONE";
+static const char note_msgs[] PROGMEM = "TIMER DONE\0SONG DONE\0LINK LOST, 9600\0PROGRAM DONE\0GAME ENDED";
 
 // While a command runs (it may yield to the scheduler during a memory transfer) a notification would
 // land inside the command's output, so up to two are held and delivered after the command.
@@ -213,6 +214,9 @@ void shell_poll(void) {
 
     if (c == '\n' && last_was_cr) { last_was_cr = false; continue; }   // CRLF -> one EOL
     last_was_cr = (c == '\r');
+#if ADIOS_ARCADE
+    if (arcade_active()) { arcade_key((uint8_t)c); continue; }          // a game owns the keyboard (Esc / Ctrl+C end it)
+#endif
 
 #if ADIOS_DEBUG
     if (c == K_DUMP) {                                                 // diagnostic builds only

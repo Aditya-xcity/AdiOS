@@ -44,15 +44,15 @@ static int8_t cmd_cpu(uint8_t argc, char** argv) {
   const char* sub = argc > 1 ? argv[1] : "regs";
   uint16_t n = 1, a = 0x0100;
   if (!dbg_valid) { cpu_reset(&dbg, 0x0100); dbg_valid = true; }
-  if (!strcmp(sub, "reset")) {
+  if (!strcmp_P(sub, PSTR("reset"))) {
     if (argc > 2 && !parse_addr(argv[2], &a)) return usage(argv[0]);
     vm_drop_clean();                         // code is fetched afresh (the peripheral's image may have changed)
     cpu_reset(&dbg, a);
     cpu_show();
     return 0;
   }
-  if (!strcmp(sub, "regs")) { cpu_show(); return 0; }
-  if (!strcmp(sub, "step")) {
+  if (!strcmp_P(sub, PSTR("regs"))) { cpu_show(); return 0; }
+  if (!strcmp_P(sub, PSTR("step"))) {
     if (!xmem_linked()) { CON.println(F("NO MEMORY LINK (link up)")); return 1; }
     if (argc > 2 && (!parse_u16(argv[2], &n) || n < 1 || n > 1000)) return usage(argv[0]);
     CpuEnv env = { dbg_rd, dbg_wr, dbg_out, dbg_in, 0 };
@@ -64,7 +64,7 @@ static int8_t cmd_cpu(uint8_t argc, char** argv) {
     cpu_show();
     return r == CR_FAULT || r == CR_BADOP ? 1 : 0;
   }
-  if (!strcmp(sub, "mem")) {
+  if (!strcmp_P(sub, PSTR("mem"))) {
     uint16_t len = 16;
     if (argc < 3 || !parse_addr(argv[2], &a) || (argc > 3 && (!parse_u16(argv[3], &len) || len < 1 || len > 32))) return usage(argv[0]);
     if (!xmem_ready()) { CON.println(F("NO MEMORY LINK (link up)")); return 1; }

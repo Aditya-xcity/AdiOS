@@ -13,6 +13,10 @@
 #include "lang.h"
 #include "../drivers/display.h"
 #endif
+#if ADIOS_ARCADE
+#include "arcade.h"
+#include "anim.h"
+#endif
 #if ADIOS_CPU
 #include "cpu.h"
 #include "vm.h"
@@ -98,7 +102,7 @@ static uint8_t eep_rd(uint16_t a) { uint8_t v = 0xFF; hal_eeprom_read(a, &v); re
 static void    eep_wr(uint16_t a, uint8_t v) { hal_eeprom_update(a, v); }     // writes only if the byte changes
 const LangStore* prog_store(void) {
   static LangStore st;
-  if (!st.size) { st.size = hal_eeprom_size(); st.rd = eep_rd; st.wr = eep_wr; }
+  if (!st.size) { st.size = hal_eeprom_size() - EEPROM_RESERVED; st.rd = eep_rd; st.wr = eep_wr; }
   return &st;
 }
 
@@ -226,6 +230,11 @@ static const char n_led[]   PROGMEM = "LED";
 static const char n_song[]  PROGMEM = "SONG";
 #endif
 
+#if ADIOS_ARCADE
+static const char n_game[] PROGMEM = "GAME";
+static const char n_anim[] PROGMEM = "ANIM";
+#endif
+
 static const TaskOps task_ops[TT_NTYPES] PROGMEM = {
   { count_run, count_start, nullptr,  nullptr, nullptr, count_info, n_count },
   { timer_run, timer_start, nullptr,  nullptr, nullptr, timer_info, n_timer },
@@ -235,6 +244,10 @@ static const TaskOps task_ops[TT_NTYPES] PROGMEM = {
 #endif
 #if ADIOS_LANG
   { prog_run,  prog_start,  nullptr,  nullptr, nullptr, prog_info, n_prog },
+#endif
+#if ADIOS_ARCADE
+  { arcade_run, arcade_start, arcade_stop, nullptr, nullptr, arcade_info, n_game },
+  { anim_run,   anim_start,   anim_stop,   nullptr, nullptr, anim_info,   n_anim },
 #endif
 #if ADIOS_CPU
   { cpu_run,   cpu_start,   nullptr,  nullptr, nullptr, cpu_info,  n_cpu },

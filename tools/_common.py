@@ -33,5 +33,6 @@ def add_common_args(p: argparse.ArgumentParser, sketch: bool = True) -> None:
         p.add_argument("--vm", action="store_true", help="external-memory profile (ADIOS_VM=1: link, page cache, x* commands)")
         p.add_argument("--lang", action="store_true", help="AdiScript profile (ADIOS_LANG=1: numbered-line programs in EEPROM, `prog`, `run prog`)")
         p.add_argument("--cpu", action="store_true", help="virtual-CPU profile (external memory + AdiCPU-8: `cpu`, `run cpu`)")
+        p.add_argument("--arcade", action="store_true", help="arcade profile (ADIOS_ARCADE=1: LCD graphics, `game dino`); keeps music")
         p.add_argument("--debug", action="store_true",
                        help="diagnostic build (ADIOS_DEBUG=1: LCD dump + test commands); needed by tools\\test.py LCD checks")

@@ -7,6 +7,8 @@
 #include "../kernel/kernel.h"
 #include "../kernel/sched.h"
 #include "../kernel/tasks.h"
+#include "../kernel/arcade.h"
+#include "../kernel/anim.h"
 #include "../kernel/syscall.h"
 #if ADIOS_LANG
 #include "../kernel/lang.h"
@@ -315,19 +317,19 @@ static int8_t cmd_led(uint8_t argc, char** argv) {
       "usage: led <red|green> <on|off|blink [ms]|heartbeat|auto>";
   if (argc < 3) { CON.println((const __FlashStringHelper*)usage); return 1; }
   uint8_t id;
-  if (!strcmp(argv[1], "red")) id = HAL_LED_RED;
-  else if (!strcmp(argv[1], "green")) id = HAL_LED_GREEN;
+  if (!strcmp_P(argv[1], PSTR("red"))) id = HAL_LED_RED;
+  else if (!strcmp_P(argv[1], PSTR("green"))) id = HAL_LED_GREEN;
   else { CON.println(F("LED: RED OR GREEN")); return 1; }
 
   const char* a = argv[2];
   LedMode m;
   uint16_t ms = 0;
   bool is_auto = false;
-  if (!strcmp(a, "on")) m = LED_ON;
-  else if (!strcmp(a, "off")) m = LED_OFF;
-  else if (!strcmp(a, "heartbeat")) m = LED_HEARTBEAT;
-  else if (!strcmp(a, "auto")) { m = (id == HAL_LED_GREEN) ? LED_ON : LED_OFF; is_auto = true; }
-  else if (!strcmp(a, "blink")) {
+  if (!strcmp_P(a, PSTR("on"))) m = LED_ON;
+  else if (!strcmp_P(a, PSTR("off"))) m = LED_OFF;
+  else if (!strcmp_P(a, PSTR("heartbeat"))) m = LED_HEARTBEAT;
+  else if (!strcmp_P(a, PSTR("auto"))) { m = (id == HAL_LED_GREEN) ? LED_ON : LED_OFF; is_auto = true; }
+  else if (!strcmp_P(a, PSTR("blink"))) {
     ms = 500;
     if (argc > 3 && (!parse_u16(argv[3], &ms) || ms < 50 || ms > 5000)) {
       CON.println(F("BLINK 50..5000 MS"));
@@ -358,11 +360,11 @@ static int8_t cmd_beep(uint8_t, char**) {
 }
 
 static int8_t cmd_sound(uint8_t argc, char** argv) {
-  if (argc >= 2 && !strcmp(argv[1], "on"))  { buzzer_set_enabled(true);  CON.println(FD(sd_6)); return 0; }
-  if (argc >= 2 && !strcmp(argv[1], "off")) { buzzer_set_enabled(false); CON.println(FD(sd_6)); return 0; }
-  if (argc >= 2 && !strcmp(argv[1], "tone")) { buzzer_set_tone_mode(true);  CON.println(F("drive: tone (square wave, for passive buzzers)")); return 0; }
-  if (argc >= 2 && !strcmp(argv[1], "dc"))   { buzzer_set_tone_mode(false); CON.println(F("drive: dc (steady level, for active buzzers)")); return 0; }
-  if (argc >= 2 && !strcmp(argv[1], "test")) {
+  if (argc >= 2 && !strcmp_P(argv[1], PSTR("on")))  { buzzer_set_enabled(true);  CON.println(FD(sd_6)); return 0; }
+  if (argc >= 2 && !strcmp_P(argv[1], PSTR("off"))) { buzzer_set_enabled(false); CON.println(FD(sd_6)); return 0; }
+  if (argc >= 2 && !strcmp_P(argv[1], PSTR("tone"))) { buzzer_set_tone_mode(true);  CON.println(F("drive: tone (square wave, for passive buzzers)")); return 0; }
+  if (argc >= 2 && !strcmp_P(argv[1], PSTR("dc")))   { buzzer_set_tone_mode(false); CON.println(F("drive: dc (steady level, for active buzzers)")); return 0; }
+  if (argc >= 2 && !strcmp_P(argv[1], PSTR("test"))) {
     // Diagnostic for the unverified buzzer type: three distinct square-wave pitches, then a DC level.
     if (!buzzer_enabled()) { CON.println(F("sound is off (use: sound on)")); return 1; }
     if (!buzzer_play(BZ_DIAG)) { CON.println(FD(sd_9)); return 1; }
@@ -374,8 +376,8 @@ static int8_t cmd_sound(uint8_t argc, char** argv) {
 }
 
 static int8_t cmd_alerts(uint8_t argc, char** argv) {
-  if (argc == 2 && !strcmp(argv[1], "on"))  { shell_alerts_set(true);  CON.println(F("ALERTS ON")); return 0; }
-  if (argc == 2 && !strcmp(argv[1], "off")) { shell_alerts_set(false); CON.println(F("ALERTS OFF")); return 0; }
+  if (argc == 2 && !strcmp_P(argv[1], PSTR("on")))  { shell_alerts_set(true);  CON.println(F("ALERTS ON")); return 0; }
+  if (argc == 2 && !strcmp_P(argv[1], PSTR("off"))) { shell_alerts_set(false); CON.println(F("ALERTS OFF")); return 0; }
   CON.println(F("usage: alerts <on|off>"));
   return 1;
 }
@@ -392,12 +394,12 @@ static int8_t cmd_lcd(uint8_t argc, char** argv) {
   static const char usage[] PROGMEM = "usage: " LCD_USAGE;
   if (argc < 2) { CON.println((const __FlashStringHelper*)usage); return 1; }
   if (!hal_lcd_present()) { CON.println(FD(sd_10)); return 1; }
-  if (!strcmp(argv[1], "clear"))  { display_clear_output(); CON.println(FD(sd_6)); return 0; }
-  if (!strcmp(argv[1], "status")) { display_show_status();  CON.println(FD(sd_6)); return 0; }
+  if (!strcmp_P(argv[1], PSTR("clear")))  { display_clear_output(); CON.println(FD(sd_6)); return 0; }
+  if (!strcmp_P(argv[1], PSTR("status"))) { display_show_status();  CON.println(FD(sd_6)); return 0; }
 #if ADIOS_DEBUG
-  if (!strcmp(argv[1], "dump"))   { display_dump(CON); return 0; }
+  if (!strcmp_P(argv[1], PSTR("dump")))   { display_dump(CON); return 0; }
 #endif
-  if (!strcmp(argv[1], "print")) {
+  if (!strcmp_P(argv[1], PSTR("print"))) {
     if (argc < 3) { CON.println(F("usage: lcd print TEXT")); return 1; }
     char buf[DISP_MSG_MAX + 1];
     uint8_t n = 0;
@@ -551,7 +553,7 @@ static int8_t cmd_run(uint8_t argc, char** argv) {
     case TT_COUNT: if (argc > 2) ok = parse_u16(argv[2], &a); break;
     case TT_TIMER: ok = argc == 3 && parse_u16(argv[2], &a); break;
     case TT_LED:
-      ok = argc >= 3 && (!strcmp(argv[2], "red") || !strcmp(argv[2], "green"));
+      ok = argc >= 3 && (!strcmp_P(argv[2], PSTR("red")) || !strcmp_P(argv[2], PSTR("green")));
       if (ok) a = argv[2][0] == 'g';
       if (ok && argc > 3) ok = parse_u16(argv[3], &b);
       break;
@@ -585,7 +587,7 @@ static int8_t cmd_run(uint8_t argc, char** argv) {
 
 static int8_t task_cmd(uint8_t argc, char** argv, uint8_t op) {
   uint16_t pid;
-  if (op == 0 && argc == 2 && !strcmp(argv[1], "all")) {        // kill all: every live task, each through the normal kill path
+  if (op == 0 && argc == 2 && !strcmp_P(argv[1], PSTR("all"))) {        // kill all: every live task, each through the normal kill path
     SchedEntry e[SCHED_SLOTS];
     sched_snapshot(e);
     uint8_t n = 0;
@@ -634,8 +636,8 @@ static int8_t cmd_song(uint8_t argc, char** argv) {
   music_status(&st);
   uint8_t n = music_song_count();
   bool shorthand = argc == 2 && sub[0] >= '0' && sub[0] <= '9';          // "song 3" = "song play 3"
-  if (!strcmp(sub, "list")) { print_song_list(false); return 0; }
-  if (shorthand || !strcmp(sub, "play")) {
+  if (!strcmp_P(sub, PSTR("list"))) { print_song_list(false); return 0; }
+  if (shorthand || !strcmp_P(sub, PSTR("play"))) {
     uint16_t id;
     if (argc != (shorthand ? 2 : 3) || !parse_u16(argv[argc - 1], &id) || id < 1 || id > n) { CON.print(F("usage: song [play] 1..")); CON.println(n); return 1; }
     int16_t r = music_play((uint8_t)id, hal_millis());
@@ -643,7 +645,7 @@ static int8_t cmd_song(uint8_t argc, char** argv) {
     CON.print(FD(sd_14)); CON.println(id);
     return 0;
   }
-  if (!strcmp(sub, "next") || !strcmp(sub, "prev")) {
+  if (!strcmp_P(sub, PSTR("next")) || !strcmp_P(sub, PSTR("prev"))) {
     uint8_t base = st.live ? st.song : music_last();
     uint8_t id = sub[0] == 'n' ? (uint8_t)(base % n + 1) : (uint8_t)(base <= 1 ? n : base - 1);
     int16_t r = music_play(id, hal_millis());
@@ -651,15 +653,15 @@ static int8_t cmd_song(uint8_t argc, char** argv) {
     CON.print(FD(sd_14)); CON.println(id);
     return 0;
   }
-  if (!strcmp(sub, "stop")) { CON.println(music_stop() ? FD(sd_15) : FD(sd_16)); return 0; }
-  if (!strcmp(sub, "pause") || !strcmp(sub, "resume")) {
+  if (!strcmp_P(sub, PSTR("stop"))) { CON.println(music_stop() ? FD(sd_15) : FD(sd_16)); return 0; }
+  if (!strcmp_P(sub, PSTR("pause")) || !strcmp_P(sub, PSTR("resume"))) {
     if (!st.live) { CON.println(FD(sd_16)); return 1; }
     int8_t r = sub[0] == 'p' ? sched_pause(st.pid) : sched_resume(st.pid, hal_millis());
     if (r != SCHED_OK) { print_sched_err(r, st.pid); return 1; }
     CON.println(sub[0] == 'p' ? FD(sd_17) : F("RESUMED"));
     return 0;
   }
-  if (!strcmp(sub, "status")) {
+  if (!strcmp_P(sub, PSTR("status"))) {
     if (!st.song) { CON.println(F("NO SONG YET")); return 0; }
     const SongInfo* sg = music_song(st.song - 1);
     CON.print(F("SONG ")); CON.print(st.song); CON.print(' ');
@@ -762,14 +764,14 @@ static bool gen_prog(uint8_t i, Print& o, bool lcd) {
 
 static int8_t cmd_prog(uint8_t argc, char** argv) {
   const char* sub = argc > 1 ? argv[1] : "list";
-  if (!strcmp(sub, "new")) { lang_clear(prog_store()); CON.println(FD(sd_6)); return 0; }
-  if (!strcmp(sub, "stat")) {
+  if (!strcmp_P(sub, PSTR("new"))) { lang_clear(prog_store()); CON.println(FD(sd_6)); return 0; }
+  if (!strcmp_P(sub, PSTR("stat"))) {
     CON.print(F("LINES ")); CON.println(lang_line_count(prog_store()));
     CON.print(F("BYTES ")); CON.print(lang_used(prog_store())); CON.print('/'); CON.println(prog_store()->size);
     return 0;
   }
-  if (!strcmp(sub, "run")) { char* a[2] = { (char*)"run", (char*)"prog" }; return cmd_run(2, a); }
-  if (strcmp(sub, "list")) { CON.println(F("usage: prog [list|new|stat|run]")); return 1; }
+  if (!strcmp_P(sub, PSTR("run"))) { char* a[2] = { (char*)"run", (char*)"prog" }; return cmd_run(2, a); }
+  if (strcmp_P(sub, PSTR("list"))) { CON.println(F("usage: prog [list|new|stat|run]")); return 1; }
   hal_console_capture(false);                     // the LCD pages the listing itself, from the generator
   display_set_generator(gen_prog);
   for (uint8_t k = 0; gen_prog(k, CON, false); k++) CON.println();
@@ -782,6 +784,45 @@ static int8_t cmd_prog(uint8_t argc, char** argv) {
 #endif
 #if ADIOS_CPU
 #include "commands_cpu.h"
+#endif
+
+#if ADIOS_ARCADE
+// game dino [mute]: starts the game task; the keyboard and the LCD belong to it until Esc / Ctrl+C.
+static int8_t cmd_game(uint8_t argc, char** argv) {
+  if (argc < 2 || argc > 3 || strcmp_P(argv[1], PSTR("dino")) || (argc == 3 && strcmp_P(argv[2], PSTR("mute")))) {
+    CON.println(F("usage: game dino [mute]"));
+    return 1;
+  }
+  uint8_t pid;
+  int8_t r = sched_create(TT_GAME, GAME_DINO, argc == 3 ? 1 : 0, hal_millis(), &pid);
+  if (r != SCHED_OK) { print_sched_err(r, 0); return 1; }
+  CON.println(F("DINO RUN: Space/Up jump, Esc quits"));
+  return 0;
+}
+#endif
+
+#if ADIOS_ARCADE
+static int8_t cmd_anim(uint8_t argc, char** argv) {
+  if (argc == 2 && !strcmp_P(argv[1], PSTR("list"))) {
+    for (uint8_t i = 0; i < ANIM_COUNT; i++) { CON.println((const __FlashStringHelper*)anim_name(i)); }
+    return 0;
+  }
+  if (argc == 2 && !strcmp_P(argv[1], PSTR("stop"))) {
+    Tcb* t = sched_find_type(TT_ANIM);
+    if (!t) { CON.println(F("NO ANIMATION")); return 1; }
+    sched_kill(t->pid);
+    CON.println(F("STOPPED"));
+    return 0;
+  }
+  int8_t id = argc == 3 && !strcmp_P(argv[1], PSTR("play")) ? anim_find(argv[2]) : -1;
+  if (id < 0) { CON.println(F("usage: anim list | play NAME | stop")); return 1; }
+  if (sched_find_type(TT_ANIM)) { CON.println(F("STOP IT FIRST")); return 1; }
+  uint8_t pid;
+  int8_t r = sched_create(TT_ANIM, (uint16_t)id, 0, hal_millis(), &pid);
+  if (r != SCHED_OK) { print_sched_err(r, 0); return 1; }
+  CON.print(F("PID ")); CON.println(pid);
+  return 0;
+}
 #endif
 
 // -------------------------------------------------------------------- table
@@ -845,6 +886,12 @@ DEFSTR(swap,    "swap",    "swap [sync|drop|reset|policy fifo|lru|frames 1..4]",
 #if ADIOS_XCMDS
 DEFSTR(membench, "membench", "measure cache hit, miss and write speed over the link", "speed")
 #endif
+#endif
+#if ADIOS_ARCADE
+DEFSTR(game,    "game",    "game dino [mute]: Dino Run on the LCD (Space/Up jump, Enter restart, Esc quit)", "play on LCD")
+#endif
+#if ADIOS_ARCADE
+DEFSTR(anim,    "anim",    "anim list | play NAME | stop: LCD animations (the keyboard stays with the shell)", "LCD animations")
 #endif
 #if ADIOS_LANG
 DEFSTR(prog,    "prog",    "prog [list|new|stat|run]: AdiScript program; type 10 print 1 to add a line", "AdiScript")
@@ -914,6 +961,12 @@ static const Cmd cmds[] PROGMEM = {
 #if ADIOS_XCMDS
   { n_membench, cmd_membench, h_membench, nullptr,  s_membench },
 #endif
+#endif
+#if ADIOS_ARCADE
+  { n_game,    cmd_game,    h_game,    nullptr,     s_game    },
+#endif
+#if ADIOS_ARCADE
+  { n_anim,    cmd_anim,    h_anim,    nullptr,     s_anim    },
 #endif
 #if ADIOS_LANG
   { n_prog,    cmd_prog,    h_prog,    nullptr,     s_prog    },

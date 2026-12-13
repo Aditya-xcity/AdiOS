@@ -13,6 +13,10 @@ enum {
 #if ADIOS_LANG
   TT_PROG,           // runs the stored AdiScript program (see lang.h)
 #endif
+#if ADIOS_ARCADE
+  TT_GAME,           // a game on the LCD (see arcade.h)
+  TT_ANIM,           // an LCD animation (see anim.h)
+#endif
 #if ADIOS_CPU
   TT_CPU,            // runs the virtual CPU (see cpu.h)
 #endif

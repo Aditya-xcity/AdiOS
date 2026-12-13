@@ -13,7 +13,7 @@
 // idx, lcd and a snapshot taken when the command ran.
 typedef bool (*LineGen)(uint8_t idx, Print& out, bool lcd);
 
-enum DispMode : uint8_t { DISP_BOOT = 0, DISP_TERMINAL, DISP_VIEW, DISP_STATUS, DISP_MESSAGE };
+enum DispMode : uint8_t { DISP_BOOT = 0, DISP_TERMINAL, DISP_VIEW, DISP_STATUS, DISP_MESSAGE, DISP_APP };
 enum ViewKey  : uint8_t { VK_UP = 0, VK_DOWN, VK_PGUP, VK_PGDN, VK_HOME, VK_END };
 
 void     display_init(void);                 // call after hal_lcd_init()
@@ -44,6 +44,20 @@ void     display_set_generator(LineGen g);
 void     display_show_status(void);
 uint8_t  display_show_message(const char* text);   // chars kept (<= DISP_MSG_MAX)
 void     display_clear_output(void);
+
+#if ADIOS_ARCADE
+// ---- Graphics for applications (games, animations). One owner at a time: while gfx_active() the shell renderer is
+// silent and the application draws into the same 16x2 cell buffer; only changed cells go to the LCD, and glyphs
+// 0..7 are the HD44780 custom characters. gfx_end() gives the screen back to the shell (terminal repainted).
+bool     gfx_begin(void);                    // false if the LCD is absent or an application already owns it
+void     gfx_end(void);
+bool     gfx_active(void);
+void     gfx_clear(void);                    // fill the buffer with spaces (nothing is sent until gfx_flush)
+void     gfx_cell(uint8_t col, uint8_t row, uint8_t ch);
+void     gfx_text(uint8_t col, uint8_t row, const char* s);
+void     gfx_glyph(uint8_t slot, const uint8_t* rows_progmem);   // defines custom character `slot` now (~3.3 ms)
+bool     gfx_flush(void);                    // writes the changed cells; true if anything was sent
+#endif
 
 #if ADIOS_DEBUG
 // Diagnostic builds: what the firmware last wrote to the LCD (not a camera!), plus counters

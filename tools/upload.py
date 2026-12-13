@@ -25,13 +25,13 @@ if __name__ == "__main__":
     except serial.SerialException as e:
         sys.exit(f"error: {a.port} is busy ({e}). Close terminal.py / Serial Monitor first.")
 
-    rc = build(a.sketch, a.fqbn, a.debug, a.no_music, a.vm, a.lang, a.cpu)
+    rc = build(a.sketch, a.fqbn, a.debug, a.no_music, a.vm, a.lang, a.cpu, a.arcade)
     if rc:
         sys.exit(rc)
 
     print(f"\nUploading '{a.sketch}'{' (DEBUG build)' if a.debug else ''} to {a.port} ...")
     cmd = [arduino_cli(), "upload", "-p", a.port, "--fqbn", a.fqbn,
-           "--input-dir", str(build_dir_for(a.sketch, a.debug, a.no_music, a.vm, a.lang, a.cpu))]
+           "--input-dir", str(build_dir_for(a.sketch, a.debug, a.no_music, a.vm, a.lang, a.cpu, a.arcade))]
     r = subprocess.run(cmd)
     if r.returncode:
         print("Upload failed. Is another program (terminal.py, Serial Monitor) holding the port?")

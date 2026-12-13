@@ -27,7 +27,7 @@ void shell_alerts_set(bool on);
 // 0x1E is reserved for future frame start; ignored.
 
 // Background notifications (serial only, never the LCD, so they cannot disturb the editor or viewer).
-enum { NOTE_TIMER_DONE = 0, NOTE_SONG_DONE, NOTE_LINK_LOST, NOTE_PROG_DONE, NOTE_COUNT };
+enum { NOTE_TIMER_DONE = 0, NOTE_SONG_DONE, NOTE_LINK_LOST, NOTE_PROG_DONE, NOTE_GAME_DONE, NOTE_COUNT };
 void shell_notify(uint8_t pid, uint8_t code);
 bool shell_task_can_print(uint8_t n);                    // false: the UART ring is too full, try again later (never block a task)
 void shell_task_print(const char* text, uint8_t n);   // a task's own output line (serial only; the prompt and half-typed line are restored)

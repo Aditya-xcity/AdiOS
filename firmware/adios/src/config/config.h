@@ -45,6 +45,10 @@
 #ifndef ADIOS_CPU
 #define ADIOS_CPU 0
 #endif
+// Arcade (phase 10): LCD graphics engine (custom characters), `game dino`, `anim`. Needs ADIOS_BUZZER for optional sound effects.
+#ifndef ADIOS_ARCADE
+#define ADIOS_ARCADE 0
+#endif
 // The x* memory-inspection commands (xalloc, xfree, xls, xwrite, xread, xsum, membench). 0 in the CPU profile to save flash.
 #ifndef ADIOS_XCMDS
 #define ADIOS_XCMDS 1
@@ -93,6 +97,9 @@ static_assert(LCD_I2C_HZ <= 100000UL, "LCD driver timing is only valid up to 100
 
 // ---- Buzzer ----
 #define BUZZER_FREQ_HZ  2000
+
+// The last EEPROM bytes are reserved for application settings (the Dino high score); the AdiScript store stops before them.
+#define EEPROM_RESERVED 4
 
 // ---- Watchdog (phase 8) ----
 // Every wait loop that can last longer than a main-loop pass kicks it (kernel_poll, print_yield, xmem_yield). 4 s = longer than the

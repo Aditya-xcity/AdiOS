@@ -172,6 +172,10 @@ static void put(uint8_t row, uint8_t col, const char* s) {
   while (*s && col < LCD_COLS) frame[row][col++] = *s++;
 }
 
+static void put_P(uint8_t row, uint8_t col, const char* s) {      // literal in flash: a RAM literal costs flash AND SRAM
+  for (char ch; (ch = (char)pgm_read_byte(s++)) && col < LCD_COLS;) frame[row][col++] = ch;
+}
+
 static bool frame_differs(void) { return memcmp(frame, shadow, sizeof(frame)) != 0; }
 
 // Writes only the changed cells. Runs separated by a single unchanged cell are merged,
@@ -206,7 +210,7 @@ static void enter_terminal(bool seed) {
   sel_mode = false;
   if (seed) {
     out_clear();
-    for (const char* s = "AdiOS v" ADIOS_VERSION_SHORT; *s; s++) display_out_char((uint8_t)*s);
+    for (const char* s = PSTR("AdiOS v" ADIOS_VERSION_SHORT); pgm_read_byte(s); s++) display_out_char(pgm_read_byte(s));
     src_total = out_count;
   }
   set_mode(DISP_TERMINAL);
@@ -308,14 +312,14 @@ void display_dump(Print& p) {
 
 // ====================================================================== composing
 static void compose_boot(uint32_t t) {
-  put(0, 0, "AdiOS v" ADIOS_VERSION_SHORT);
+  put_P(0, 0, PSTR("AdiOS v" ADIOS_VERSION_SHORT));
   if (t < BOOT_ANIM_MS) {
-    put(1, 0, "BOOT ");
+    put_P(1, 0, PSTR("BOOT "));
     uint8_t bars = (uint8_t)(t / 80);
     if (bars > 11) bars = 11;
     for (uint8_t i = 0; i < bars; i++) frame[1][5 + i] = '#';
   } else {
-    put(1, 0, "SYSTEM READY");
+    put_P(1, 0, PSTR("SYSTEM READY"));
   }
 }
 
@@ -348,11 +352,11 @@ static void compose_view(void) {
 static void compose_status(void) {
   char b[16];
   char* p;
-  put(0, 0, "UP:");
+  put_P(0, 0, PSTR("UP:"));
   p = fmt_u32(b, hal_uptime_s());
   *p++ = 's'; *p = 0;
   put(0, 3, b);
-  put(1, 0, "FREE:");
+  put_P(1, 0, PSTR("FREE:"));
   p = fmt_u32(b, hal_mem_gap_now());
   *p++ = 'B'; *p = 0;
   put(1, 5, b);
@@ -364,7 +368,7 @@ static void compose_message(void) {
   } else if (msg_len <= 2 * LCD_COLS) {
     for (uint8_t i = 0; i < msg_len; i++) frame[i / LCD_COLS][i % LCD_COLS] = msg[i];
   } else {
-    put(0, 0, "MESSAGE:");
+    put_P(0, 0, PSTR("MESSAGE:"));
     uint8_t span = msg_len + LCD_COLS;
     for (uint8_t i = 0; i < LCD_COLS; i++) {
       uint8_t idx = (uint8_t)((scroll_pos + i) % span);
@@ -376,6 +380,9 @@ static void compose_message(void) {
 // ========================================================================== poll
 void display_poll(void) {
   if (!hal_lcd_present()) return;
+#if ADIOS_ARCADE
+  if (mode == DISP_APP) return;               // an application owns the LCD (gfx_*)
+#endif
   uint32_t now = hal_millis();
   uint32_t interval = 0xFFFFFFFFUL;          // terminal/viewer redraw only when forced
 
@@ -435,6 +442,35 @@ void display_poll(void) {
     cur_shown = false;
   }
 }
+
+#if ADIOS_ARCADE
+static uint8_t gfx_rows[8];
+bool gfx_begin(void) {
+  if (!hal_lcd_present() || mode == DISP_APP) return false;
+  if (cur_shown) { hal_lcd_cursor(false, 0, 0); cur_shown = false; }
+  memset(frame, ' ', sizeof(frame));
+  memset(shadow, 0xFF, sizeof(shadow));      // custom character 0 must not look "already shown"
+  mode = DISP_APP;
+  return true;
+}
+void gfx_end(void) {
+  if (mode != DISP_APP) return;
+  enter_terminal(false);                     // terminal repaints on the next display_poll
+}
+bool gfx_active(void) { return mode == DISP_APP; }
+void gfx_clear(void) { memset(frame, ' ', sizeof(frame)); }
+void gfx_cell(uint8_t col, uint8_t row, uint8_t ch) { if (col < LCD_COLS && row < LCD_ROWS) frame[row][col] = (char)ch; }
+void gfx_text(uint8_t col, uint8_t row, const char* s) { while (*s && col < LCD_COLS) gfx_cell(col++, row, (uint8_t)*s++); }
+void gfx_glyph(uint8_t slot, const uint8_t* rows_progmem) {
+  for (uint8_t i = 0; i < 8; i++) gfx_rows[i] = pgm_read_byte(&rows_progmem[i]);
+  hal_lcd_glyph(slot, gfx_rows);
+}
+bool gfx_flush(void) {
+  if (mode != DISP_APP || !frame_differs()) return false;
+  flush();
+  return true;
+}
+#endif
 
 void display_render_now(void) {
   force = true;

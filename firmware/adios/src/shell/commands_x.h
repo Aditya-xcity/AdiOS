@@ -39,11 +39,11 @@ static bool need_vm(void) {
 
 static int8_t cmd_link(uint8_t argc, char** argv) {
   const char* sub = argc > 1 ? argv[1] : "status";
-  if (!strcmp(sub, "up")) {
+  if (!strcmp_P(sub, PSTR("up"))) {
     int8_t r = xmem_link_up();
     if (r != XM_OK) { print_msg(link_msgs, (uint8_t)-r); CON.println(); return 1; }
-  } else if (!strcmp(sub, "down")) xmem_link_down();
-  else if (strcmp(sub, "status")) return usage(argv[0]);
+  } else if (!strcmp_P(sub, PSTR("down"))) xmem_link_down();
+  else if (strcmp_P(sub, PSTR("status"))) return usage(argv[0]);
   CON.print(xmem_linked() ? F("UP ") : F("DOWN ")); CON.print(xmem_baud()); CON.print(F(" BAUD ")); CON.print(xmem_capacity() / 1024); CON.println(F("KB"));
   return 0;
 }
@@ -51,7 +51,7 @@ static int8_t cmd_link(uint8_t argc, char** argv) {
 #if ADIOS_XCMDS
 static int8_t cmd_xalloc(uint8_t argc, char** argv) {
   uint32_t n;
-  if (argc < 2 || argc > 3 || !parse_num32(argv[1], &n) || (argc == 3 && strcmp(argv[2], "z"))) return usage(argv[0]);
+  if (argc < 2 || argc > 3 || !parse_num32(argv[1], &n) || (argc == 3 && strcmp_P(argv[2], PSTR("z")))) return usage(argv[0]);
   if (!need_vm()) return 1;
   int8_t h = xa_alloc(n);
   if (h < 0) return xa_fail(h);
@@ -194,11 +194,11 @@ static int8_t cmd_swap(uint8_t argc, char** argv) {
   uint16_t n = 0;
   int8_t r = VM_OK;
   if (argc == 1) { CON.print(F("FRAMES ")); CON.print(vm_frames()); CON.print(F(" POLICY ")); CON.println(vm_policy() == VM_LRU ? F("LRU") : F("FIFO")); return 0; }
-  else if (!strcmp(a, "sync")) r = vm_sync();
-  else if (!strcmp(a, "drop")) vm_drop_clean();
-  else if (!strcmp(a, "reset")) vm_reset_stats();
-  else if (!strcmp(a, "policy") && (!strcmp(b, "fifo") || !strcmp(b, "lru"))) vm_set_policy(b[0] == 'l' ? VM_LRU : VM_FIFO);
-  else if (!strcmp(a, "frames") && parse_u16(b, &n) && n >= 1 && n <= LINK_CACHE_FRAMES) r = vm_set_frames((uint8_t)n);
+  else if (!strcmp_P(a, PSTR("sync"))) r = vm_sync();
+  else if (!strcmp_P(a, PSTR("drop"))) vm_drop_clean();
+  else if (!strcmp_P(a, PSTR("reset"))) vm_reset_stats();
+  else if (!strcmp_P(a, PSTR("policy")) && (!strcmp_P(b, PSTR("fifo")) || !strcmp_P(b, PSTR("lru")))) vm_set_policy(b[0] == 'l' ? VM_LRU : VM_FIFO);
+  else if (!strcmp_P(a, PSTR("frames")) && parse_u16(b, &n) && n >= 1 && n <= LINK_CACHE_FRAMES) r = vm_set_frames((uint8_t)n);
   else return usage(argv[0]);
   if (r != VM_OK) return vm_fail(r);
   CON.println(FD(sd_6));
