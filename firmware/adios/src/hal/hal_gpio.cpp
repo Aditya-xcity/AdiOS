@@ -2,7 +2,7 @@
 
 static const uint8_t led_pins[HAL_LED_COUNT] = { PIN_LED_RED, PIN_LED_GREEN };
 
-void hal_serial_init(void) { Serial.begin(SERIAL_BAUD); }
+void hal_serial_init(void) { uart.begin(SERIAL_BAUD); }
 
 void hal_gpio_init(void) {
   // Only verified pins. D8 and everything else stay in reset-default (input).

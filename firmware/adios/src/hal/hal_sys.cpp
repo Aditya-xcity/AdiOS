@@ -15,8 +15,10 @@ void hal_early_mcusr(void) {
 
 uint8_t hal_reset_flags(void) { return g_mcusr_copy; }
 
+void hal_wdt_start(void) { wdt_enable(WDTO_4S); }
+
 void hal_reboot(void) {
-  Serial.flush();
+  uart.flush();
   wdt_enable(WDTO_500MS);   // long enough for older bootloaders to reach the app
   for (;;) { }
 }

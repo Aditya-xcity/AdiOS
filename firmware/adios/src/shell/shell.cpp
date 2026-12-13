@@ -79,7 +79,7 @@ static bool    task_print_redraws(uint8_t n) { return task_print_bytes(n) < 60; 
 bool shell_task_can_print(uint8_t n) {
   if (in_exec) return false;
   uint8_t need = task_print_redraws(n) ? task_print_bytes(n) : (uint8_t)(2 + n + 2 + 11);
-  return Serial.availableForWrite() >= need;
+  return uart.availableForWrite() >= need;
 }
 
 void shell_task_print(const char* text, uint8_t n) {

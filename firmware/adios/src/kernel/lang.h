@@ -36,7 +36,7 @@ struct LangStore {
   void     (*wr)(uint16_t addr, uint8_t v);        // should write only if the value changes (EEPROM wear)
 };
 
-enum { LS_OK = 0, LS_FULL = -1, LS_BADLINE = -2, LS_TOOLONG = -3 };
+enum { ES_OK = 0, ES_FULL = -1, ES_BADLINE = -2, ES_TOOLONG = -3 };
 // "10 print 1" -> stores line 10; "10" alone deletes it; the list stays sorted by number (1..65535).
 int8_t   lang_edit(const LangStore* st, const char* raw);
 void     lang_clear(const LangStore* st);

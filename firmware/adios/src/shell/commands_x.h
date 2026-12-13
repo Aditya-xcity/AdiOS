@@ -81,7 +81,7 @@ static bool gen_xls(uint8_t i, Print& o, bool lcd) {
   if (i >= XA_SLOTS) return false;
   uint8_t h = (uint8_t)(i + 1);
   o.print('X'); o.print(h);
-  if (!xa_live(h)) { o.print(F(" free")); return true; }
+  if (!xa_live(h)) { o.print(FD(sd_7)); return true; }
   uint32_t a; xa_resolve(h, 0, 0, &a);
   o.print(' '); o.print(xa_size(h)); o.print(F("B @")); o.print(a / VM_PAGE_SIZE);
   return true;
@@ -112,7 +112,7 @@ static int8_t cmd_xwrite(uint8_t argc, char** argv) {
   if (!need_vm()) return 1;
   r = vm_write(addr, b, n);
   if (r != VM_OK) return vm_fail(r);
-  CON.println(F("OK"));
+  CON.println(FD(sd_6));
   return 0;
 }
 
@@ -123,13 +123,15 @@ static int8_t cmd_xread(uint8_t argc, char** argv) {
   if (r == -100 || len < 1 || len > 64) return usage(argv[0]);
   if (r != XA_OK) return xa_fail(r);
   if (!need_vm()) return 1;
-  uint8_t b[64];
-  r = vm_read(addr, b, (uint16_t)len);
-  if (r != VM_OK) return vm_fail(r);
+  uint8_t b[4];                                                        // one LCD line at a time: a 64-byte buffer would be the deepest stack frame of the build
   uint32_t off; parse_num32(argv[2], &off);
-  for (uint8_t i = 0; i < len; i++) {                                  // 4 bytes per line: "0010 DEADBEEF" fits the LCD
-    if ((i & 3) == 0) { if (i) CON.println(); CON.print((uint16_t)(off + i), HEX); CON.print(' '); }
-    print_hex8(CON, b[i]);
+  for (uint8_t i = 0; i < len; i += 4) {                               // 4 bytes per line: "0010 DEADBEEF" fits the LCD
+    uint8_t n = (uint8_t)(len - i < 4 ? len - i : 4);
+    r = vm_read(addr + i, b, n);
+    if (r != VM_OK) return vm_fail(r);
+    if (i) CON.println();
+    CON.print((uint16_t)(off + i), HEX); CON.print(' ');
+    for (uint8_t j = 0; j < n; j++) print_hex8(CON, b[j]);
   }
   CON.println();
   return 0;
@@ -199,7 +201,7 @@ static int8_t cmd_swap(uint8_t argc, char** argv) {
   else if (!strcmp(a, "frames") && parse_u16(b, &n) && n >= 1 && n <= LINK_CACHE_FRAMES) r = vm_set_frames((uint8_t)n);
   else return usage(argv[0]);
   if (r != VM_OK) return vm_fail(r);
-  CON.println(F("OK"));
+  CON.println(FD(sd_6));
   return 0;
 }
 
@@ -220,10 +222,10 @@ static int8_t cmd_membench(uint8_t, char**) {
   uint8_t buf[VM_PAGE_SIZE];
   memset(buf, 0x5A, sizeof(buf));
   static const uint8_t ops[4] PROGMEM = { PAGES, PAGES, 200, 48 };
-  uint32_t us[4];
   uint16_t x = 1;
   int8_t r = VM_OK;
   uint16_t retry0 = xmem_client()->stats.retries;
+  const char* m = mb_labels;
   for (uint8_t ph = 0; ph < 4 && r == VM_OK; ph++) {
     if (ph == 1) { vm_drop_clean(); vm_reset_stats(); }
     if (ph == 3) vm_reset_stats();
@@ -238,15 +240,13 @@ static int8_t cmd_membench(uint8_t, char**) {
       if (ph != 2) xmem_yield();
     }
     if (ph == 0 && r == VM_OK) r = vm_sync();           // the write-back of the last dirty pages belongs to the write
-    us[ph] = (hal_micros() - t0) / n;
+    if (r != VM_OK) break;
+    uint32_t us = (hal_micros() - t0) / n;                              // printed per phase (the next phase starts its own clock after the print)
+    CON.print((const __FlashStringHelper*)m); CON.print(' '); CON.print(us); CON.println(FD(sd_4));
+    m += strlen_P(m) + 1;
   }
   xa_free((uint8_t)h);
   if (r != VM_OK) return vm_fail(r);
-  const char* m = mb_labels;
-  for (uint8_t ph = 0; ph < 4; ph++) {
-    CON.print((const __FlashStringHelper*)m); CON.print(' '); CON.print(us[ph]); CON.println(F("us"));
-    m += strlen_P(m) + 1;
-  }
   VmStats st; vm_stats(&st);
   CON.print(F("RAND HIT ")); CON.print(st.hits); CON.print('/'); CON.print(st.hits + st.faults);
   CON.print(F(" RETRY ")); CON.println(xmem_client()->stats.retries - retry0);

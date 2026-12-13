@@ -8,16 +8,16 @@ class ConsoleTee : public Stream {
   using Print::write;
   size_t write(uint8_t b) override {
     if (capture && sink) sink(b);
-    return Serial.write(b);
+    return uart.write(b);
   }
   size_t write(const uint8_t* p, size_t n) override {
     if (capture && sink) for (size_t i = 0; i < n; i++) sink(p[i]);
-    return Serial.write(p, n);
+    return uart.write(p, n);
   }
-  int  available() override { return Serial.available(); }
-  int  read() override      { return Serial.read(); }
-  int  peek() override      { return Serial.peek(); }
-  void flush() override     { Serial.flush(); }
+  int  available() override { return uart.available(); }
+  int  read() override      { return uart.read(); }
+  int  peek() override      { return uart.peek(); }
+  void flush() override     { uart.flush(); }
 
   bool capture = false;
   void (*sink)(uint8_t) = nullptr;

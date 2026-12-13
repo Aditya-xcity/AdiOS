@@ -280,6 +280,31 @@ static void metadata_budget() {
   CHECK(b <= 100);
 }
 
+// phase 8: the inspection API behind `vmstat` / `swap` (policy getter, frame count, per-frame info, stats reset)
+static void inspection_api() {
+  pool_init();
+  Synth s(64 * 1024); VmBackend be = backend(&s);
+  CHECK(vm_init(&be, s.mem.size(), VM_LRU, 4) == VM_OK);
+  CHECK(vm_policy() == VM_LRU && vm_frames() == 4);
+  vm_set_policy(VM_FIFO); CHECK(vm_policy() == VM_FIFO);
+  uint8_t v = 0x77; CHECK(vm_write(3 * VM_PAGE_SIZE, &v, 1) == VM_OK);       // page 3: resident and dirty
+  uint8_t b; CHECK(vm_read(9 * VM_PAGE_SIZE, &b, 1) == VM_OK);               // page 9: resident and clean
+  VmFrameInfo fi; int dirty = 0, clean = 0, valid = 0;
+  for (uint8_t i = 0; i < vm_frames(); i++) {
+    vm_frame_info(i, &fi);
+    if (!fi.valid) continue;
+    valid++;
+    if (fi.vpage == 3) { CHECK(fi.dirty == 1 && fi.pinned == 0); dirty++; }
+    if (fi.vpage == 9) { CHECK(fi.dirty == 0); clean++; }
+  }
+  CHECK(valid == 2 && dirty == 1 && clean == 1);
+  vm_frame_info(7, &fi); CHECK(fi.valid == 0 && fi.vpage == 0);               // a slot beyond the frames in use reads as empty
+  VmStats st; vm_stats(&st); CHECK(st.faults == 2 && st.resident == 2 && st.dirty == 1);
+  vm_reset_stats(); vm_stats(&st); CHECK(st.hits == 0 && st.faults == 0 && st.evictions == 0 && st.resident == 2);   // counters reset, cache contents kept
+  CHECK(vm_set_frames(2) == VM_OK && vm_frames() == 2);
+  vm_shutdown();
+}
+
 int main() {
   replacement_policies();
   dirty_tracking();
@@ -289,6 +314,7 @@ int main() {
   failures_and_recovery();
   lost_session();
   metadata_budget();
+  inspection_api();
   std::printf("%d/%d vm checks passed\n", total - fails, total);
   return fails ? 1 : 0;
 }

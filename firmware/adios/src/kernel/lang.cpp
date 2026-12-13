@@ -48,12 +48,12 @@ int8_t lang_edit(const LangStore* st, const char* raw) {
   while (*raw == ' ') raw++;
   uint32_t num = 0;
   const char* p = raw;
-  while (*p >= '0' && *p <= '9') { num = num * 10 + (uint8_t)(*p - '0'); if (num > 65535) return LS_BADLINE; p++; }
-  if (p == raw || num == 0) return LS_BADLINE;
+  while (*p >= '0' && *p <= '9') { num = num * 10 + (uint8_t)(*p - '0'); if (num > 65535) return ES_BADLINE; p++; }
+  if (p == raw || num == 0) return ES_BADLINE;
   while (*p == ' ') p++;
   uint8_t tl = (uint8_t)strlen(p);
   while (tl && p[tl - 1] == ' ') tl--;
-  if (tl > LANG_LINE_MAX) return LS_TOOLONG;
+  if (tl > LANG_LINE_MAX) return ES_TOOLONG;
 
   // find the insertion point: first record with number >= num
   uint16_t a = 0, l, old_len = 0;
@@ -66,8 +66,8 @@ int8_t lang_edit(const LangStore* st, const char* raw) {
   uint16_t end = end_addr(st);
   uint16_t new_len = tl ? (uint16_t)(REC_HDR + tl) : 0;
   int32_t used_after = (int32_t)end + 1 - old_len + new_len;
-  if (used_after > st->size) return LS_FULL;
-  if (!tl && !old_len) return LS_OK;                                   // deleting a line that is not there
+  if (used_after > st->size) return ES_FULL;
+  if (!tl && !old_len) return ES_OK;                                   // deleting a line that is not there
 
   uint16_t tail_from = (uint16_t)(a + old_len), tail_len = (uint16_t)(end + 1 - tail_from);   // tail includes the terminator
   uint16_t tail_to = (uint16_t)(a + new_len);
@@ -77,7 +77,7 @@ int8_t lang_edit(const LangStore* st, const char* raw) {
     st->wr(a, (uint8_t)new_len); st->wr(a + 1, (uint8_t)num); st->wr(a + 2, (uint8_t)(num >> 8));
     for (uint8_t i = 0; i < tl; i++) st->wr(a + REC_HDR + i, (uint8_t)p[i]);
   }
-  return LS_OK;
+  return ES_OK;
 }
 
 // ======================================================================= interpreter

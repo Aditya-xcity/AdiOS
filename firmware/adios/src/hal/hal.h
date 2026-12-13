@@ -8,6 +8,21 @@
 enum { HAL_LED_RED = 0, HAL_LED_GREEN = 1, HAL_LED_COUNT = 2 };
 
 // ---- console (UART0; RX/TX are interrupt-driven inside the Arduino core) ----
+class Uart : public Stream {                       // UART0 driver (hal_uart.cpp); replaces the core's HardwareSerial
+ public:
+  void begin(uint32_t baud);
+  void end(void);
+  int  available(void) override;
+  int  peek(void) override;
+  int  read(void) override;
+  int  availableForWrite(void);
+  uint8_t errors(uint8_t which);                  // receive errors since boot: 0 ring overflow, 1 hardware overrun, 2 framing
+  void flush(void) override;
+  size_t write(uint8_t b) override;
+  using Print::write;
+};
+extern Uart uart;
+void hal_uart_set_idle(void (*fn)(void));        // hook run while a write waits for tx-ring space
 void hal_serial_init(void);
 Stream& hal_console(void);                         // UART0 + optional output mirror
 void    hal_console_set_sink(void (*sink)(uint8_t));
@@ -44,6 +59,8 @@ uint16_t hal_lcd_i2c_soak(uint16_t n);   // n raw transactions to the LCD; retur
 // ---- system ----
 uint8_t hal_reset_flags(void);                      // MCUSR as seen at startup (may be 0)
 void    hal_reboot(void) __attribute__((noreturn)); // watchdog reset
+void    hal_wdt_start(void);                        // hardware watchdog, 4 s timeout (hal_sys.cpp): a hung main loop or task reboots the board
+static inline void hal_wdt_kick(void) { __asm__ __volatile__("wdr"); }
 void    hal_signature(uint8_t sig[3]);              // device signature bytes
 
 // ---- EEPROM (bounds-checked, wear-conscious) ----

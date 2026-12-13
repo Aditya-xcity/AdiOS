@@ -980,6 +980,19 @@ def run_device(port, baud) -> bool:
     r = d.run("status")
     check("green LED steady ON after reboot", "GRN: on" in r, r)
 
+    if debug:                                        # phase 8: the hardware watchdog recovers a hung main loop
+        d.buf = ""
+        d.send(b"hang" + bytes([13]))
+        t0 = time.monotonic()
+        ok = d.read_until("HANGING", 3.0) and d.read_until("AdiOS BIOS", 9.0)
+        took = time.monotonic() - t0
+        check("watchdog reboots a hung main loop (4 s timeout)", ok and 3.0 <= took <= 6.5, (ok, round(took, 2)))
+        d.read_until(PROMPT, 8.0)
+        # (the bootloader on this board clears MCUSR before the firmware can read it: sysinfo shows RESET: n/a, so the cause flag cannot be checked;
+        #  the reboot itself, with nothing else touching the board for 4 s, is the evidence)
+        r = d.run("status")
+        check("board fully usable after watchdog recovery", "KERNEL: ok" in r and "TASKS: 0/4" in r, r)
+
     n_pass = sum(results)
     print(f"\n{n_pass}/{len(results)} device checks passed ({'debug' if debug else 'production'} build)")
     return all(results)

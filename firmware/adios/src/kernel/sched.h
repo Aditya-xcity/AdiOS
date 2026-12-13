@@ -66,5 +66,5 @@ Tcb*    sched_find_type(uint8_t type);          // first live task of a type, or
 const char* sched_type_name(uint8_t type);      // PROGMEM string, or null
 struct SchedEntry { uint8_t pid, state, type; uint32_t info; };
 void    sched_snapshot(SchedEntry out[SCHED_SLOTS]);
-struct SchedStats { uint16_t max_run_us; uint8_t overruns, created; };
+struct SchedStats { uint16_t max_run_us, max_gap_ms; uint8_t overruns, created; };   // max_gap_ms: longest time between two sched_poll calls (responsiveness)
 const SchedStats* sched_stats(void);

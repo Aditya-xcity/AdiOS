@@ -32,7 +32,7 @@
 #define ADIOS_POOLCMDS 1
 #endif
 
-// Phase 3 preparation (virtual-memory manager, link protocol). Host-tested only; not linked into the firmware yet.
+// External memory (virtual-memory manager, link protocol, xmem). Host-tested and linked into the firmware when 1.
 #ifndef ADIOS_VM
 #define ADIOS_VM 0
 #endif
@@ -93,6 +93,10 @@ static_assert(LCD_I2C_HZ <= 100000UL, "LCD driver timing is only valid up to 100
 
 // ---- Buzzer ----
 #define BUZZER_FREQ_HZ  2000
+
+// ---- Watchdog (phase 8) ----
+// Every wait loop that can last longer than a main-loop pass kicks it (kernel_poll, print_yield, xmem_yield). 4 s = longer than the
+// longest legitimate blocking path (a link transaction: 3 attempts x 1 s, each of which also kicks it).
 
 // ---- Stack watermarking ----
 #define STACK_PAINT          0xA5

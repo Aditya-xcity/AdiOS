@@ -6,6 +6,7 @@
 #include "pool.h"
 #include "sched.h"
 #include "tasks.h"
+static void print_yield(void);
 #if ADIOS_VM
 #include "xmem.h"
 #endif
@@ -87,10 +88,28 @@ void kernel_boot(void) {
   hal_console_set_sink(display_out_char);     // command output is mirrored to the LCD
   CON.println(F("System ready. Type 'help'."));
   CON.println();
+  hal_wdt_start();                            // the watchdog guards everything from here on
+  hal_uart_set_idle(print_yield);             // from here on, a console write that must wait lets the scheduler run
   shell_init();
 }
 
+// Runs while the console waits for UART space (a command printing at 9600 baud takes ~1 ms per byte): without this the whole
+// scheduler stalls for the length of the listing (measured: a 100 ms task advanced 2 ticks during a 1.2 s `help`).
+// Tasks stay silent while a command runs (shell_task_can_print), so this cannot interleave their output with the command's.
+static void print_yield(void) {
+  static bool busy;
+  hal_wdt_kick();
+  hal_time_poll();
+  indicators_poll();
+  if (busy || sched_current()) return;                  // never from a task, never recursively
+  if (hal_mem_gap_now() < LINK_YIELD_MIN_GAP) return;   // deep in a call chain: add nothing on top of it
+  busy = true;
+  sched_poll(hal_millis(), hal_micros);
+  busy = false;
+}
+
 void kernel_poll(void) {
+  hal_wdt_kick();
   hal_time_poll();
   indicators_poll();
   sched_poll(hal_millis(), hal_micros);

@@ -15,22 +15,23 @@ static uint32_t baud_now = SERIAL_BAUD;
 static uint32_t last_tx, ping_at;
 static uint8_t  ping_fail;
 
-static void io_tx(void*, const uint8_t* d, uint8_t n) { Serial.write(d, n); last_tx = hal_millis(); }
-static int16_t io_rx(void*) { return Serial.available() ? Serial.read() : -1; }
+static void io_tx(void*, const uint8_t* d, uint8_t n) { uart.write(d, n); last_tx = hal_millis(); }
+static int16_t io_rx(void*) { return uart.available() ? uart.read() : -1; }
 static uint32_t io_now(void*) { return hal_millis(); }
 static void io_wait(void*) { xmem_yield(); }
 
 static const LinkIo io = { io_tx, io_rx, io_now, io_wait, 0 };
 
 static void set_baud(uint32_t b) {
-  Serial.flush();                         // the last frame must leave the shifter at the OLD rate
-  Serial.end();
-  Serial.begin(b);
+  uart.flush();                         // the last frame must leave the shifter at the OLD rate
+  uart.end();
+  uart.begin(b);
   baud_now = b;
   for (uint32_t t0 = hal_millis(); !time_elapsed(hal_millis(), t0, LINK_SWITCH_MS);) xmem_yield();   // the host must have switched too
 }
 
 void xmem_yield(void) {
+  hal_wdt_kick();
   hal_time_poll();
   indicators_poll();
   if (in_yield || sched_current()) return;   // never re-enter from a task or from ourselves
@@ -110,7 +111,7 @@ void xmem_poll(void) {
 }
 
 int16_t xmem_getc(void) {
-  if (!linked) return Serial.available() ? Serial.read() : -1;
+  if (!linked) return uart.available() ? uart.read() : -1;
   int16_t k = link_key_pop(&lc);
   if (k >= 0) return k;
   link_pump(&lc, 16);

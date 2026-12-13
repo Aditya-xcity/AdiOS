@@ -12,6 +12,7 @@ static Tcb* cur;
 static uint8_t last = SCHED_SLOTS - 1;
 static uint8_t next_pid = 1;
 static SchedStats stats;
+static uint32_t last_poll_ms;
 
 #define OP_FN(i, f, T) PGM_PTR(T, &ops[i].f)
 
@@ -22,7 +23,7 @@ static inline bool reached(uint32_t now, uint32_t deadline) {
 void sched_init(const TaskOps* o, uint8_t n) {
   ops = o; n_types = n;
   memset(tcb, 0, sizeof(tcb));
-  memset(&stats, 0, sizeof(stats));
+  memset(&stats, 0, sizeof(stats)); last_poll_ms = 0;
   cur = 0; last = SCHED_SLOTS - 1; next_pid = 1;
 }
 
@@ -75,6 +76,8 @@ int8_t sched_create(uint8_t type, uint16_t a, uint16_t b, uint32_t now, uint8_t*
 }
 
 bool sched_poll(uint32_t now, uint32_t (*clock_us)(void)) {
+  if (last_poll_ms) { uint32_t g = now - last_poll_ms; if (g > 65535UL) g = 65535UL; if (g > stats.max_gap_ms) stats.max_gap_ms = (uint16_t)g; }
+  last_poll_ms = now ? now : 1;
   for (uint8_t k = 1; k <= SCHED_SLOTS; k++) {
     uint8_t i = (uint8_t)((last + k) % SCHED_SLOTS);     // round robin: start after the task that ran last
     Tcb* t = &tcb[i];

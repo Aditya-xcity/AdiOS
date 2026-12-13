@@ -40,7 +40,7 @@ static uint8_t run(const LangStore& st, Out& o, LangRun* r, int max_steps = 1000
 }
 static void load(const LangStore& st, std::initializer_list<const char*> lines) {
   lang_clear(&st);
-  for (const char* l : lines) CHECK(lang_edit(&st, l) == LS_OK);
+  for (const char* l : lines) CHECK(lang_edit(&st, l) == ES_OK);
 }
 // one-line program printing an expression
 static std::string eval(const char* expr_text, uint8_t* err = nullptr) {
@@ -201,30 +201,30 @@ static void test_store() {
   LangStore st = store(100);
   char t[80];
   CHECK(lang_line_count(&st) == 0 && lang_used(&st) == 1);            // erased EEPROM (0xFF) reads as an empty program
-  CHECK(lang_edit(&st, "20 B") == LS_OK && lang_edit(&st, "10 A") == LS_OK && lang_edit(&st, "30 C") == LS_OK);
+  CHECK(lang_edit(&st, "20 B") == ES_OK && lang_edit(&st, "10 A") == ES_OK && lang_edit(&st, "30 C") == ES_OK);
   CHECK(lang_line_count(&st) == 3);
   CHECK(lang_get(&st, 0, t) == 10 && !strcmp(t, "A"));                // kept sorted by number
   CHECK(lang_get(&st, 1, t) == 20 && lang_get(&st, 2, t) == 30 && lang_get(&st, 3, t) == 0);
-  CHECK(lang_edit(&st, "20 BBBB") == LS_OK && lang_line_count(&st) == 3);   // replace (longer)
+  CHECK(lang_edit(&st, "20 BBBB") == ES_OK && lang_line_count(&st) == 3);   // replace (longer)
   CHECK(lang_get(&st, 1, t) == 20 && !strcmp(t, "BBBB") && lang_get(&st, 2, t) == 30 && !strcmp(t, "C"));
-  CHECK(lang_edit(&st, "20 X") == LS_OK);                              // replace (shorter)
+  CHECK(lang_edit(&st, "20 X") == ES_OK);                              // replace (shorter)
   CHECK(lang_get(&st, 1, t) == 20 && !strcmp(t, "X") && lang_get(&st, 2, t) == 30 && !strcmp(t, "C"));
-  CHECK(lang_edit(&st, "20") == LS_OK && lang_line_count(&st) == 2);   // delete
+  CHECK(lang_edit(&st, "20") == ES_OK && lang_line_count(&st) == 2);   // delete
   CHECK(lang_get(&st, 1, t) == 30);
-  CHECK(lang_edit(&st, "99") == LS_OK && lang_line_count(&st) == 2);   // deleting a missing line is a no-op
-  CHECK(lang_edit(&st, "  40   print  1  ") == LS_OK && lang_get(&st, 2, t) == 40 && !strcmp(t, "print  1"));   // trimmed, inner spacing kept
-  CHECK(lang_edit(&st, "abc") == LS_BADLINE && lang_edit(&st, "0 x") == LS_BADLINE && lang_edit(&st, "70000 x") == LS_BADLINE && lang_edit(&st, "") == LS_BADLINE);
+  CHECK(lang_edit(&st, "99") == ES_OK && lang_line_count(&st) == 2);   // deleting a missing line is a no-op
+  CHECK(lang_edit(&st, "  40   print  1  ") == ES_OK && lang_get(&st, 2, t) == 40 && !strcmp(t, "print  1"));   // trimmed, inner spacing kept
+  CHECK(lang_edit(&st, "abc") == ES_BADLINE && lang_edit(&st, "0 x") == ES_BADLINE && lang_edit(&st, "70000 x") == ES_BADLINE && lang_edit(&st, "") == ES_BADLINE);
   std::string longt = "10 " + std::string(LANG_LINE_MAX + 1, 'x');
-  CHECK(lang_edit(&st, longt.c_str()) == LS_TOOLONG);
+  CHECK(lang_edit(&st, longt.c_str()) == ES_TOOLONG);
   // capacity: fill until FULL, a failed edit changes nothing
   lang_clear(&st);
-  int n = 0; while (n < 100 && lang_edit(&st, ("1" + std::to_string(1000 + n) + " PRINT 1").c_str()) == LS_OK) n++;
+  int n = 0; while (n < 100 && lang_edit(&st, ("1" + std::to_string(1000 + n) + " PRINT 1").c_str()) == ES_OK) n++;
   CHECK(n > 5 && n < 100 && lang_used(&st) <= 100);
   uint16_t cnt = lang_line_count(&st), used = lang_used(&st);
   std::vector<uint8_t> snap = ram;
-  CHECK(lang_edit(&st, "5 PRINT 123456") == LS_FULL);
+  CHECK(lang_edit(&st, "5 PRINT 123456") == ES_FULL);
   CHECK(lang_line_count(&st) == cnt && lang_used(&st) == used && snap == ram);
-  CHECK(lang_edit(&st, "10") == LS_OK);                                // deleting a missing line again: still fine
+  CHECK(lang_edit(&st, "10") == ES_OK);                                // deleting a missing line again: still fine
   // a corrupt store never makes the reader run away
   ram.assign(100, 0x7F); LangStore bad{100, s_rd, s_wr};
   CHECK(lang_line_count(&bad) == 0);
@@ -239,12 +239,12 @@ static void test_store() {
     std::string text = del ? "" : std::string("PRINT ") + std::to_string(rand() % 1000);
     std::string raw = std::to_string(num) + " " + text;
     int8_t r = lang_edit(&m, raw.c_str());
-    if (r == LS_OK) {
+    if (r == ES_OK) {
       size_t k = 0; while (k < model.size() && model[k].first < num) k++;
       bool have = k < model.size() && model[k].first == num;
       if (del) { if (have) model.erase(model.begin() + (long)k); }
       else if (have) model[k].second = text; else model.insert(model.begin() + (long)k, {num, text});
-    } else CHECK(r == LS_FULL);
+    } else CHECK(r == ES_FULL);
     if (i % 50 == 0) {
       CHECK(lang_line_count(&m) == model.size());
       for (size_t k = 0; k < model.size(); k++) { char tt[80]; CHECK(lang_get(&m, (uint16_t)k, tt) == model[k].first && model[k].second == tt); }

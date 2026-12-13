@@ -219,12 +219,39 @@ static void model_based() {
   CHECK(mismatches == 0);
 }
 
+// phase 8: pool_data (raw frame pointer used by the page cache) and the snapshot API (used by `blocks`)
+static void data_pointer_and_snapshot() {
+  pool_init();
+  uint8_t h = A(3, 70);                                          // 3 blocks
+  const uint8_t* p = pool_data(3, h, 96);
+  CHECK(p != nullptr);
+  CHECK(pool_data(3, h, 97) == nullptr);                         // longer than the run
+  CHECK(pool_data(4, h, 1) == nullptr);                          // wrong owner
+  CHECK(pool_data(3, (uint8_t)(h ^ 0x08), 1) == nullptr);        // wrong generation
+  CHECK(pool_data(3, 0xFF, 1) == nullptr);
+  uint8_t v = 0x5A; CHECK(pool_write(3, h, 40, &v, 1) == POOL_OK); // the pointer addresses the same bytes the API writes
+  CHECK(p[40] == 0x5A);
+  PoolSnap sn; pool_snapshot(&sn);
+  PoolBlk b; pool_snap_block(&sn, h & 7, &b);
+  CHECK(b.used == 1 && b.is_head == 1 && b.owner == 3 && b.handle == h && b.run == 3);
+  pool_snap_block(&sn, (uint8_t)((h & 7) + 1), &b);               // a continuation block: used, not a head, no handle
+  CHECK(b.used == 1 && b.is_head == 0 && b.owner == 3 && b.handle == 0 && b.run == 0);
+  pool_snap_block(&sn, 7, &b);                                    // a free block
+  CHECK(b.used == 0 && b.owner == 0 && b.handle == 0);
+  PoolBlk c; pool_block(h & 7, &c);
+  CHECK(c.handle == h && c.run == 3);
+  CHECK(pool_owner_of(h) == 3 && pool_owner_of(0xFF) == 0xFF && pool_owner_of((uint8_t)(h ^ 0x08)) == 0xFF);
+  CHECK(pool_free(3, h) == POOL_OK);
+  CHECK(pool_data(3, h, 1) == nullptr);                          // freed: the stale handle no longer resolves
+}
+
 int main() {
   sizes_and_exhaustion();
   reuse_and_fragmentation();
   handles_and_ownership();
   bounds_and_zeroing();
   task_cleanup();
+  data_pointer_and_snapshot();
   corruption_is_detected();
   deterministic();
   model_based();
