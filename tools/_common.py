@@ -34,5 +34,7 @@ def add_common_args(p: argparse.ArgumentParser, sketch: bool = True) -> None:
         p.add_argument("--lang", action="store_true", help="AdiScript profile (ADIOS_LANG=1: numbered-line programs in EEPROM, `prog`, `run prog`)")
         p.add_argument("--cpu", action="store_true", help="virtual-CPU profile (external memory + AdiCPU-8: `cpu`, `run cpu`)")
         p.add_argument("--arcade", action="store_true", help="arcade profile (ADIOS_ARCADE=1: LCD graphics, `game dino`); keeps music")
+        p.add_argument("--gfx", action="store_true", help="LCD graphics ports for CPU applications (ADIOS_GFX=1; use with --cpu): games without reflashing")
+        p.add_argument("--appstats", action="store_true", help="measurement build for CPU applications (with --cpu --gfx): prints FPS/cache/latency counters at Esc; drops the cpu trainer command")
         p.add_argument("--debug", action="store_true",
                        help="diagnostic build (ADIOS_DEBUG=1: LCD dump + test commands); needed by tools\\test.py LCD checks")

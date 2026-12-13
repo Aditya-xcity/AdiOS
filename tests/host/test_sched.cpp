@@ -246,6 +246,17 @@ static void overrun_and_stats() {
   CHECK(run_count[good] > g);                                 // the system keeps running
   CHECK(sched_stats()->max_run_us >= SCHED_OVERRUN_US);
 
+  // a task that declared sched_allow_slow() may take far longer than 20 ms (a link wait) but not longer than its own limit
+  reset();
+  uint8_t sl = mk(SLOW);
+  sched_allow_slow(&*[&]() { SchedEntry en[SCHED_SLOTS]; sched_snapshot(en); (void)en; return sched_find_type(SLOW); }());
+  slow_cost = 60000;                                          // 60 ms: would be killed without the allowance
+  poll(0, 2);
+  CHECK(state_of(sl) != TS_TERMINATED && sched_stats()->overruns == 0);
+  slow_cost = SCHED_OVERRUN_SLOW_US;                          // beyond even the long limit
+  poll(0, 2);
+  CHECK(state_of(sl) == TS_TERMINATED && sched_stats()->overruns == 1);
+
   reset();
   uint8_t a = mk(SPIN);
   poll(0, 3);

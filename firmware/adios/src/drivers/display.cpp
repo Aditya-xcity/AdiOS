@@ -180,8 +180,8 @@ static bool frame_differs(void) { return memcmp(frame, shadow, sizeof(frame)) !=
 
 // Writes only the changed cells. Runs separated by a single unchanged cell are merged,
 // because re-sending one character is cheaper than a separate cursor-address command.
-static void flush(void) {
-  for (uint8_t r = 0; r < LCD_ROWS; r++) {
+static void flush_row(uint8_t r) {
+  {
     uint8_t c = 0;
     while (c < LCD_COLS) {
       if (frame[r][c] == shadow[r][c]) { c++; continue; }
@@ -199,6 +199,7 @@ static void flush(void) {
     }
   }
 }
+static void flush(void) { for (uint8_t r = 0; r < LCD_ROWS; r++) flush_row(r); }
 
 static void set_mode(DispMode m) {
   mode = m;
@@ -231,6 +232,9 @@ void display_attach_input(const char* buf, const uint8_t* len, const uint8_t* cu
 
 void display_input_event(void) {
   if (!hal_lcd_present()) return;
+#if ADIOS_GFX
+  if (mode == DISP_APP) return;               // typing in the shell must not take the LCD away from an animation (found by tools/arcadedev.py)
+#endif
   if (mode == DISP_TERMINAL) force = true;
   else if (mode != DISP_VIEW) enter_terminal(mode == DISP_BOOT);
 }
@@ -280,6 +284,9 @@ void display_show_status(void) { set_mode(DISP_STATUS); }
 
 void display_clear_output(void) {
   out_clear();
+#if ADIOS_GFX
+  if (mode == DISP_APP) return;               // Ctrl+L in the shell leaves a running animation alone
+#endif
   enter_terminal(false);
 }
 
@@ -380,7 +387,7 @@ static void compose_message(void) {
 // ========================================================================== poll
 void display_poll(void) {
   if (!hal_lcd_present()) return;
-#if ADIOS_ARCADE
+#if ADIOS_GFX
   if (mode == DISP_APP) return;               // an application owns the LCD (gfx_*)
 #endif
   uint32_t now = hal_millis();
@@ -443,7 +450,7 @@ void display_poll(void) {
   }
 }
 
-#if ADIOS_ARCADE
+#if ADIOS_GFX
 static uint8_t gfx_rows[8];
 bool gfx_begin(void) {
   if (!hal_lcd_present() || mode == DISP_APP) return false;
@@ -465,6 +472,7 @@ void gfx_glyph(uint8_t slot, const uint8_t* rows_progmem) {
   for (uint8_t i = 0; i < 8; i++) gfx_rows[i] = pgm_read_byte(&rows_progmem[i]);
   hal_lcd_glyph(slot, gfx_rows);
 }
+void gfx_flush_row(uint8_t r) { if (mode == DISP_APP && r < LCD_ROWS) flush_row(r); }   // one LCD row (<= ~6.5 ms): lets a task spread a full repaint over two scheduler turns
 bool gfx_flush(void) {
   if (mode != DISP_APP || !frame_differs()) return false;
   flush();

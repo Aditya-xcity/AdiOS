@@ -13,6 +13,7 @@
 
 #define SCHED_SLOTS       4
 #define SCHED_OVERRUN_US  20000UL      // a callback longer than this is terminated after the fact
+#define SCHED_OVERRUN_SLOW_US 3500000UL  // limit for a task that declared sched_allow_slow(): its callback waits for the laptop link (3 attempts x 1 s)
 #define SCHED_MAX_PID     14           // pids fit the allocator's 4-bit owner field (15 = VM frames)
 
 enum TaskState : uint8_t { TS_NONE = 0, TS_READY, TS_RUNNING, TS_WAITING, TS_PAUSED, TS_TERMINATED };
@@ -59,6 +60,9 @@ Tcb*   sched_current(void);                     // the task whose code is runnin
 void   sched_sleep(Tcb* t, uint16_t ms, uint32_t now);
 void   sched_sleep_periodic(Tcb* t, uint32_t now, uint16_t period_ms);   // drift-free, no catch-up bursts
 void   sched_exit(Tcb* t);
+// A task whose callback does bounded work but may WAIT on the external-memory link (the virtual CPU) declares it: a page miss that
+// meets a slow PC (measured stalls of 20-65 ms) must not be mistaken for a runaway callback. Everything else keeps the 20 ms limit.
+void   sched_allow_slow(Tcb* t);
 
 // Inspection.
 uint8_t sched_live(void);                       // tasks that are not terminated

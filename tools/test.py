@@ -142,6 +142,14 @@ def run_host_asm() -> bool:
     return r.returncode == 0
 
 
+def run_host_apps() -> bool:
+    r = subprocess.run([sys.executable, str(ROOT / "tests" / "host" / "test_apps.py")], capture_output=True, text=True)
+    print("CPU applications (guess, snake, pong, ports):", (r.stderr.strip().splitlines() or [""])[-1])
+    if r.returncode:
+        print(r.stderr[-1500:])
+    return r.returncode == 0
+
+
 def run_host_songpack() -> bool:
     r = subprocess.run([sys.executable, str(ROOT / "tests" / "host" / "test_songpack.py")], capture_output=True, text=True)
     print("song packer unit tests:", (r.stderr.strip().splitlines() or [""])[-1])
@@ -149,7 +157,7 @@ def run_host_songpack() -> bool:
 
 
 def run_host() -> bool:
-    a = run_host_cpp() and run_host_songpack() and run_host_asm()
+    a = run_host_cpp() and run_host_songpack() and run_host_asm() and run_host_apps()
     b = run_host_terminal()
     d = run_host_bridge()
     c = run_host_mutation()

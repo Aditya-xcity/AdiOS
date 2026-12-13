@@ -49,6 +49,23 @@
 #ifndef ADIOS_ARCADE
 #define ADIOS_ARCADE 0
 #endif
+// LCD graphics API (gfx_*, custom characters) without the native games: used by the arcade profile and by the CPU "apps" profile,
+// where games are AdiCPU-8 programs that draw through ports 5..10 (docs/APPS.md).
+#ifndef ADIOS_GFX
+#define ADIOS_GFX ADIOS_ARCADE
+#endif
+// `vmstat` (page-cache and link statistics). 0 in the CPU graphics profile to make room for the LCD ports.
+#ifndef ADIOS_VMSTAT
+#define ADIOS_VMSTAT 1
+#endif
+// Measurement build (tools/build.py --appstats): CPU applications print instructions, flushes, cache hits/misses and key->LCD latency at Esc.
+// It also drops the `cpu` trainer command (ADIOS_CPUTRAIN=0) to stay inside the flash limit; the build meant for playing has neither change.
+#ifndef ADIOS_APPSTATS
+#define ADIOS_APPSTATS 0
+#endif
+#ifndef ADIOS_CPUTRAIN
+#define ADIOS_CPUTRAIN 1
+#endif
 // The x* memory-inspection commands (xalloc, xfree, xls, xwrite, xread, xsum, membench). 0 in the CPU profile to save flash.
 #ifndef ADIOS_XCMDS
 #define ADIOS_XCMDS 1
@@ -64,7 +81,9 @@
 #define LINK_PING_MS         1000       // keep-alive when the link is idle
 #define LINK_PING_TIMEOUT_MS 300
 #define LINK_PING_FAILS      3          // consecutive missed pings before falling back to 9600
-#define LINK_CACHE_FRAMES    4          // page frames taken from the shared pool
+#ifndef LINK_CACHE_FRAMES
+#define LINK_CACHE_FRAMES    4          // page frames taken from the shared pool (6 in the CPU graphics profile: a game needs the cache)
+#endif
 
 // ---- Default behaviour: quiet. Overridable at runtime (`alerts`, `sound`). ----
 #define BOOT_SOUND_DEFAULT 0   // 1 = play boot chirp

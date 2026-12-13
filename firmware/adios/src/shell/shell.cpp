@@ -3,6 +3,7 @@
 #include "../drivers/indicators.h"
 #include "../drivers/display.h"
 #include "../kernel/arcade.h"
+#include "../kernel/tasks.h"
 #include "../utils/tokenize.h"
 #include <string.h>
 #include <avr/pgmspace.h>
@@ -214,8 +215,8 @@ void shell_poll(void) {
 
     if (c == '\n' && last_was_cr) { last_was_cr = false; continue; }   // CRLF -> one EOL
     last_was_cr = (c == '\r');
-#if ADIOS_ARCADE
-    if (arcade_active()) { arcade_key((uint8_t)c); continue; }          // a game owns the keyboard (Esc / Ctrl+C end it)
+#if ADIOS_GFX
+    if (app_keys_active()) { app_key((uint8_t)c); continue; }          // a game owns the keyboard (Esc / Ctrl+C end it)
 #endif
 
 #if ADIOS_DEBUG

@@ -144,6 +144,15 @@ void hal_lcd_write(uint8_t col, uint8_t row, const char* s, uint8_t n) {
 
 // Defines custom character `slot` (0..7): eight 5-bit pixel rows from `rows` (RAM). One I2C transaction, about 3.3 ms at 100 kHz.
 // CGRAM writes move the address counter into CGRAM, so every later DDRAM write sets its own address first (all of them do).
+#if ADIOS_GFX
+// One pixel row of a custom character (a program streams the eight rows one OUT at a time, so no 8-byte buffer is needed).
+void hal_lcd_glyph_row(uint8_t slot, uint8_t row, uint8_t bits) {
+  if (!present || slot > 7 || row > 7) return;
+  if (!twi_begin(addr_used)) return;
+  if (put_byte((uint8_t)(0x40 | (slot << 3) | row), 0)) put_byte((uint8_t)(bits & 0x1F), LCD_RS);
+  twi_stop();
+}
+
 void hal_lcd_glyph(uint8_t slot, const uint8_t* rows) {
   if (!present || slot > 7) return;
   if (!twi_begin(addr_used)) return;
@@ -151,6 +160,7 @@ void hal_lcd_glyph(uint8_t slot, const uint8_t* rows) {
   for (uint8_t i = 0; ok && i < 8; i++) ok = put_byte((uint8_t)(rows[i] & 0x1F), LCD_RS);
   twi_stop();
 }
+#endif
 
 void hal_lcd_cursor(bool on, uint8_t col, uint8_t row) {
   if (!present) return;

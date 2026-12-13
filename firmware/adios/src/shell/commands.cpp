@@ -783,7 +783,9 @@ static int8_t cmd_prog(uint8_t argc, char** argv) {
 #include "commands_x.h"
 #endif
 #if ADIOS_CPU
+#if ADIOS_CPUTRAIN
 #include "commands_cpu.h"
+#endif
 #endif
 
 #if ADIOS_ARCADE
@@ -879,7 +881,9 @@ DEFSTR(xwrite,  "xwrite",  "xwrite H OFF BYTE..: write bytes (decimal or 0x)", "
 DEFSTR(xread,   "xread",   "xread H OFF LEN(1..64): hex dump",                 "get bytes")
 DEFSTR(xsum,    "xsum",    "xsum H: CRC-16 of a whole allocation",             "checksum")
 #endif
+#if ADIOS_VMSTAT
 DEFSTR(vmstat,  "vmstat",  "page-cache and link statistics", "cache")
+#endif
 #if ADIOS_XCMDS
 DEFSTR(swap,    "swap",    "swap [sync|drop|reset|policy fifo|lru|frames 1..4]", "cache ctl")
 #endif
@@ -897,7 +901,9 @@ DEFSTR(anim,    "anim",    "anim list | play NAME | stop: LCD animations (the ke
 DEFSTR(prog,    "prog",    "prog [list|new|stat|run]: AdiScript program; type 10 print 1 to add a line", "AdiScript")
 #endif
 #if ADIOS_CPU
+#if ADIOS_CPUTRAIN
 DEFSTR(cpu,     "cpu",     "cpu [regs|step [N]|reset [ADDR]|mem ADDR [LEN]]; run it with: run cpu [ADDR]", "AdiCPU-8")
+#endif
 #endif
 #if ADIOS_DEBUG
 DEFSTR(testout, "testout", "testout <0-99>: ring overflow test (debug build)", "ring")
@@ -954,7 +960,9 @@ static const Cmd cmds[] PROGMEM = {
   { n_xread,   cmd_xread,   h_xread,   nullptr,     s_xread   },
   { n_xsum,    cmd_xsum,    h_xsum,    nullptr,     s_xsum    },
 #endif
+#if ADIOS_VMSTAT
   { n_vmstat,  nullptr,     h_vmstat,  gen_vmstat,  s_vmstat  },
+#endif
 #if ADIOS_XCMDS
   { n_swap,    cmd_swap,    h_swap,    nullptr,     s_swap    },
 #endif
@@ -972,7 +980,9 @@ static const Cmd cmds[] PROGMEM = {
   { n_prog,    cmd_prog,    h_prog,    nullptr,     s_prog    },
 #endif
 #if ADIOS_CPU
+#if ADIOS_CPUTRAIN
   { n_cpu,     cmd_cpu,     h_cpu,     nullptr,     s_cpu     },
+#endif
 #endif
 #if ADIOS_DEBUG
   { n_testout, cmd_testout, h_testout, nullptr,     s_testout },

@@ -13,6 +13,9 @@
 #include "lang.h"
 #include "../drivers/display.h"
 #endif
+#if ADIOS_GFX
+#include "../drivers/display.h"
+#endif
 #if ADIOS_ARCADE
 #include "arcade.h"
 #include "anim.h"
@@ -156,15 +159,76 @@ static const char n_prog[] PROGMEM = "PROG";
 #if ADIOS_CPU
 // ---------------------------------------------------------------- CPU (AdiCPU-8)
 // u[0] = pool handle of { CpuState, output line } (task-owned).
-struct CpuTask { CpuState cpu; char line[36]; uint8_t n; };
+struct CpuTask {
+  CpuState cpu; char line[28]; uint8_t n;
+#if ADIOS_GFX
+  uint8_t cursor, gslot, gpos, kh, kt, pend, keys[8];          // application ports: LCD cursor, glyph being defined, key ring, flush state
+#endif
+};
+#if ADIOS_GFX
+static_assert(sizeof(CpuTask) <= 64, "the CPU task must fit two pool blocks so that six cache frames fit beside it");
+#if ADIOS_APPSTATS
+// measurements printed at Esc (statics: the task block must stay small)
+static uint32_t st_t0, st_key_ms, st_lat_sum;
+static uint16_t st_flushes, st_lat_n, st_lat_max;
+#endif
+#endif
+#if ADIOS_GFX
+static uint8_t cpu_pid, cpu_h;
+static uint8_t cpu_gfx;                                       // 0 = the program has not touched the LCD, 1 = it owns it, 2 = refused (someone else has it)
+static const uint16_t note_hz[12] PROGMEM = { 262, 277, 294, 311, 330, 349, 370, 392, 415, 440, 466, 494 };
+#endif
 static CpuTask* cpu_task(const Tcb* t) { return (CpuTask*)pool_data(t->pid, t->u[0], sizeof(CpuTask)); }
 
 static bool    cpu_rd(void*, uint16_t a, uint8_t* v) { return vm_read(a, v, 1) == VM_OK; }
 static bool    cpu_wr(void*, uint16_t a, uint8_t v) { return vm_write(a, &v, 1) == VM_OK; }
-static uint8_t cpu_in(void*, uint8_t p) { return p == 0 ? (uint8_t)(hal_millis() >> 2) : (uint8_t)hal_micros(); }
+static uint8_t cpu_in(void* ctx, uint8_t p) {
+#if ADIOS_GFX
+  if (p == 2) {                                                // next key (0 = none)
+    CpuTask* c = (CpuTask*)ctx;
+    if (c->kh == c->kt) return 0;
+    uint8_t k = c->keys[c->kt]; c->kt = (uint8_t)((c->kt + 1) & 7); return k;
+  }
+#else
+  (void)ctx;
+#endif
+  return p == 0 ? (uint8_t)(hal_millis() >> 2) : (uint8_t)hal_micros();
+}
 static void    cpu_flush(CpuTask* c) { if (c->n) { shell_task_print(c->line, c->n); c->n = 0; } }
+#if ADIOS_GFX
+// Ports 5..10 (docs/APPS.md): the program draws through the cell buffer of the display module and the LCD is flushed on request.
+static void cpu_gfx_port(CpuTask* c, uint8_t p, uint8_t v) {
+  if (cpu_gfx != 1) {
+    if (cpu_gfx == 2 || !gfx_begin()) { cpu_gfx = 2; return; }
+    cpu_gfx = 1; c->cursor = 0;
+  }
+  switch (p) {
+    case 5: if (v < 32) c->cursor = v; break;
+    case 6: gfx_cell((uint8_t)(c->cursor & 15), (uint8_t)(c->cursor >> 4), v); c->cursor = (uint8_t)((c->cursor + 1) & 31); break;
+    case 7:
+      c->pend = 1;                                              // the LCD rows are flushed by the task, one per scheduler turn (see cpu_run)
+#if ADIOS_APPSTATS
+      st_flushes++;
+      if (st_key_ms) { uint16_t l = (uint16_t)(hal_millis() - st_key_ms); st_key_ms = 0; st_lat_sum += l; st_lat_n++; if (l > st_lat_max) st_lat_max = l; }   // key -> LCD latency
+#endif
+      break;
+    case 8:
+      if (v & 0x80) { c->gslot = v & 7; c->gpos = 0; }
+      else if (c->gpos < 8) hal_lcd_glyph_row(c->gslot, c->gpos++, v);          // one pixel row per OUT: no buffer, and the upload cost is spread out
+      break;
+#if ADIOS_BUZZER
+    case 9: if (v > 30) v = 0; sys_tone(v ? (uint16_t)(pgm_read_word(&note_hz[(v - 1) % 12]) << ((v - 1) / 12)) : 0); break;
+#endif
+    case 10: gfx_clear(); c->cursor = 0; break;
+  }
+}
+#endif
+
 static void    cpu_out(void* ctx, uint8_t p, uint8_t v) {
   CpuTask* c = (CpuTask*)ctx;
+#if ADIOS_GFX
+  if (p >= 5 && p <= 10) { cpu_gfx_port(c, p, v); return; }
+#endif
   if (p == 0) {
     if (v == 10) cpu_flush(c);
     else if (v >= 32 && v < 127) { if (c->n >= sizeof(c->line)) cpu_flush(c); c->line[c->n++] = (char)v; }
@@ -179,12 +243,24 @@ static void    cpu_out(void* ctx, uint8_t p, uint8_t v) {
 
 static int8_t cpu_start(Tcb* t, uint16_t a, uint16_t, uint32_t) {
   if (!xmem_linked()) return SCHED_E_OFF;
+#if ADIOS_GFX
+  if (cpu_pid) return SCHED_E_BUSY;                            // one application at a time (it may own the LCD and the keyboard)
+#endif
   int16_t h = sys_alloc(sizeof(CpuTask));
   if (h < 0) return SCHED_E_NOMEM;
   vm_drop_clean();                                          // fetch the program afresh: the peripheral's image may have changed
   t->u[0] = (uint8_t)h;
   CpuTask* c = cpu_task(t);
+  sched_allow_slow(t);                                         // its page misses wait for the PC: bounded by the link timeout, not by 20 ms
   cpu_reset(&c->cpu, a ? a : 0x0100);
+#if ADIOS_GFX
+  c->kh = c->kt = c->pend = 0; c->gpos = 0xFF; c->cursor = 0;
+#if ADIOS_APPSTATS
+  st_t0 = hal_millis(); st_key_ms = st_lat_sum = 0; st_flushes = st_lat_n = st_lat_max = 0;
+  vm_reset_stats();
+#endif
+  cpu_pid = t->pid; cpu_h = (uint8_t)h; cpu_gfx = 0;
+#endif
   return SCHED_OK;
 }
 
@@ -192,11 +268,32 @@ static void cpu_hex(char* b, uint8_t* n, uint16_t v, uint8_t digits) {
   for (uint8_t i = digits; i; i--) { uint8_t x = (v >> (4 * (i - 1))) & 15; b[(*n)++] = (char)(x < 10 ? '0' + x : 'A' + x - 10); }
 }
 
+// The end-of-run message (HALTED / MEM FAULT / BAD OP @pc): its own function, so that its 24-byte buffer is not part of the frame that
+// is live while the CPU steps (the page-miss call chain below cpu_run is the deepest in the firmware).
+static void __attribute__((noinline)) cpu_finish(CpuTask* c, uint8_t r) {
+  cpu_flush(c);
+  char b[24]; uint8_t n = 0;
+  if (r == CR_HALT) { b[n++] = 'H'; b[n++] = 'A'; b[n++] = 'L'; b[n++] = 'T'; b[n++] = 'E'; b[n++] = 'D'; }
+  else {
+    const char* w = r == CR_FAULT ? "MEM FAULT" : "BAD OP";
+    while (*w) b[n++] = *w++;
+  }
+  b[n++] = ' '; b[n++] = '@'; cpu_hex(b, &n, c->cpu.pc, 4);
+  shell_task_print(b, n);
+  sys_exit();
+}
+
 static void cpu_run(Tcb* t, uint32_t now) {
   CpuTask* c = cpu_task(t);
   CpuEnv env = { cpu_rd, cpu_wr, cpu_out, cpu_in, c };
+#if ADIOS_GFX
+  if (c->pend) { gfx_flush_row((uint8_t)(c->pend - 1)); c->pend = c->pend == 1 ? 2 : 0; return; }   // half a repaint per turn: a callback stays well under 20 ms
+#endif
   uint32_t t0 = hal_micros();
-  for (uint8_t i = 0; i < 64 && (uint32_t)(hal_micros() - t0) < 3000UL; i++) {      // time-boxed: a cache miss costs milliseconds
+  for (uint8_t i = 0; i < 64 && (uint32_t)(hal_micros() - t0) < 3000UL; i++) {
+#if ADIOS_GFX
+    if (c->pend) return;                                        // the program asked for a flush: do it next turn
+#endif      // time-boxed: a cache miss costs milliseconds
     if (!xmem_linked()) { shell_task_print("LINK DOWN", 9); sys_exit(); return; }
     if (!shell_task_can_print(36)) return;
     uint8_t r = cpu_step(&c->cpu, &env);
@@ -204,20 +301,24 @@ static void cpu_run(Tcb* t, uint32_t now) {
       if (c->cpu.sleep_ms) { uint16_t ms = c->cpu.sleep_ms; c->cpu.sleep_ms = 0; sched_sleep(t, ms, now); return; }
       continue;
     }
-    cpu_flush(c);
-    char b[24]; uint8_t n = 0;
-    if (r == CR_HALT) { b[n++] = 'H'; b[n++] = 'A'; b[n++] = 'L'; b[n++] = 'T'; b[n++] = 'E'; b[n++] = 'D'; }
-    else {
-      const char* w = r == CR_FAULT ? "MEM FAULT" : "BAD OP";
-      while (*w) b[n++] = *w++;
-    }
-    b[n++] = ' '; b[n++] = '@'; cpu_hex(b, &n, c->cpu.pc, 4);
-    shell_task_print(b, n);
-    sys_exit();
+    cpu_finish(c, r);
     return;
   }
 }
 
+// The program is over: write its modified pages back to the laptop and forget the cached ones, so the next program (or a program image
+// the PC changes meanwhile) never meets stale or half-written pages of this one.
+static void cpu_stop(Tcb* t) {
+  xmem_request_sync();                                         // done by the main loop, not here: this may be called from a key handler deep in the stack
+#if ADIOS_GFX
+  if (cpu_gfx == 1) gfx_end();                                 // the shell gets the LCD and the keyboard back
+#if ADIOS_BUZZER
+  buzzer_release(t->pid);
+#endif
+  cpu_gfx = 0; cpu_pid = 0;
+#endif
+  (void)t;
+}
 static uint32_t cpu_info(const Tcb* t) { const CpuTask* c = cpu_task(t); return c ? c->cpu.pc : 0; }
 static const char n_cpu[] PROGMEM = "CPU";
 #endif
@@ -250,8 +351,61 @@ static const TaskOps task_ops[TT_NTYPES] PROGMEM = {
   { anim_run,   anim_start,   anim_stop,   nullptr, nullptr, anim_info,   n_anim },
 #endif
 #if ADIOS_CPU
-  { cpu_run,   cpu_start,   nullptr,  nullptr, nullptr, cpu_info,  n_cpu },
+  { cpu_run,   cpu_start,   cpu_stop, nullptr, nullptr, cpu_info,  n_cpu },
 #endif
 };
 
 void tasks_init(void) { sched_init(task_ops, TT_NTYPES); }
+
+#if ADIOS_GFX
+#if ADIOS_CPU && ADIOS_APPSTATS
+// Measurements of the run that is ending (two console lines): "I instructions F flushes T ms" and "H hits M misses L samples sum_ms max_ms",
+// where L is the latency from a key's arrival at the shell to the LCD flush that followed it.
+static void put_num(char* b, uint8_t* n, uint32_t v) { char d[10]; uint8_t k = 0; do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v); while (k) b[(*n)++] = d[--k]; }
+static void put_str(char* b, uint8_t* n, const char* s) { while (*s) b[(*n)++] = *s++; }
+static void app_report(void) {
+  CpuTask* c = cpu_pid ? (CpuTask*)pool_data(cpu_pid, cpu_h, sizeof(CpuTask)) : 0;
+  if (!c) return;
+  VmStats vs; vm_stats(&vs);
+  char b[40]; uint8_t n = 0;
+  put_str(b, &n, "I "); put_num(b, &n, c->cpu.count); put_str(b, &n, " F "); put_num(b, &n, st_flushes);
+  put_str(b, &n, " T "); put_num(b, &n, hal_millis() - st_t0);
+  shell_task_print(b, n);
+  n = 0;
+  put_str(b, &n, "H "); put_num(b, &n, vs.hits); put_str(b, &n, " M "); put_num(b, &n, vs.faults);
+  put_str(b, &n, " L "); put_num(b, &n, st_lat_n); put_str(b, &n, " "); put_num(b, &n, st_lat_sum); put_str(b, &n, " "); put_num(b, &n, st_lat_max);   // samples, sum of ms (avg = sum / samples), max ms
+  shell_task_print(b, n);
+}
+#endif
+// Keyboard ownership: a game task or a CPU program that has taken the LCD gets every key; Esc / Ctrl+C always end it.
+bool app_keys_active(void) {
+#if ADIOS_ARCADE
+  if (arcade_active()) return true;
+#endif
+#if ADIOS_CPU
+  if (cpu_gfx == 1) return true;
+#endif
+  return false;
+}
+
+void app_key(uint8_t k) {
+#if ADIOS_ARCADE
+  if (arcade_active()) { arcade_key(k); return; }
+#endif
+#if ADIOS_CPU
+  if (k == K_ESC || k == K_CTRL_C) {
+#if ADIOS_APPSTATS
+    app_report();
+#endif
+    uint8_t pid = cpu_pid; sched_kill(pid); shell_notify(pid, NOTE_GAME_DONE); return; }
+  CpuTask* c = cpu_pid ? (CpuTask*)pool_data(cpu_pid, cpu_h, sizeof(CpuTask)) : 0;
+  if (!c) return;
+  uint8_t n = (uint8_t)((c->kh + 1) & 7);
+  if (n != c->kt) { c->keys[c->kh] = k; c->kh = n;
+#if ADIOS_APPSTATS
+    st_key_ms = hal_millis();
+#endif
+  }   // ring full: the key is dropped
+#endif
+}
+#endif

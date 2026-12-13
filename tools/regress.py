@@ -23,7 +23,7 @@ def step(name, cmd, log):
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     log.write(r.stdout + r.stderr)
     log.flush()
-    tail = [l for l in (r.stdout + r.stderr).splitlines() if "passed" in l or "SOAK" in l or "FUZZ" in l or "mutants killed" in l]
+    tail = [l for l in (r.stdout + r.stderr).splitlines() if "passed" in l or "SOAK" in l or "FUZZ" in l or "APPSTRESS" in l or "mutants killed" in l]
     print(f"[{'ok' if r.returncode == 0 else 'FAIL'}] {name} ({time.time() - t0:.0f} s)  {tail[-1] if tail else ''}")
     return r.returncode == 0
 
@@ -54,6 +54,11 @@ if __name__ == "__main__":
         ok &= step("upload cpu", [PY, "tools/upload.py", "--cpu"] + port, log)
         ok &= step("CPU suite", [PY, "tools/cpudev.py"] + port, log)
         ok &= step("CPU garbage-program fuzz", [PY, "tools/cpufuzz.py", "--rounds", "40"] + port, log)
+        ok &= step("upload arcade", [PY, "tools/upload.py", "--arcade"] + port, log)
+        ok &= step("arcade suite (games, animations, repeated launches)", [PY, "tools/arcadedev.py"] + port, log)
+        ok &= step("upload cpu+gfx", [PY, "tools/upload.py", "--cpu", "--gfx"] + port, log)
+        ok &= step("application ports suite", [PY, "tools/appdev.py"] + port, log)
+        ok &= step("application stress (60 launches)", [PY, "tools/appstress.py", "--launches", "60"] + port, log)
         ok &= step("restore production", [PY, "tools/upload.py"] + port, log)
     print("REGRESSION", "PASS" if ok else "FAIL", "(details: build/regress.log)")
     sys.exit(0 if ok else 1)

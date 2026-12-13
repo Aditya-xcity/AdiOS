@@ -18,6 +18,7 @@ bool     xmem_linked(void);
 bool     xmem_ready(void);                 // the page cache exists (a link was up at least once)
 uint32_t xmem_baud(void);
 uint32_t xmem_capacity(void);
+void     xmem_request_sync(void);          // write modified pages back and drop the cached ones at the next kernel_poll (a CPU program ended)
 void     xmem_poll(void);                  // keep-alive and recovery; called from kernel_poll()
 int16_t  xmem_getc(void);                  // shell input: raw UART when not linked, KEY frames when linked
 void     xmem_yield(void);                 // called while a transaction waits and by long operations

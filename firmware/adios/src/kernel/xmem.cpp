@@ -93,8 +93,12 @@ static void link_down(bool polite) {
 void xmem_link_down(void) { link_down(true); }
 
 
+static bool sync_req;
+void xmem_request_sync(void) { sync_req = true; }
+
 void xmem_poll(void) {
   if (!linked) return;
+  if (sync_req) { sync_req = false; vm_sync(); vm_drop_clean(); return; }   // from the shallow main loop: a write-back is a deep call chain
   uint32_t now = hal_millis();
   if (!time_elapsed(now, last_tx, LINK_PING_MS) || !time_elapsed(now, ping_at, LINK_PING_MS)) return;
   ping_at = now;

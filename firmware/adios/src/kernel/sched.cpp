@@ -3,6 +3,7 @@
 #include "../utils/pgm_compat.h"
 #include <string.h>
 
+#define F_SLOW    0x02          // callback may wait on the link: long overrun limit
 #define F_WASWAIT 0x01          // was WAITING when paused: resume keeps the deadline
 
 static const TaskOps* ops;
@@ -100,7 +101,7 @@ bool sched_poll(uint32_t now, uint32_t (*clock_us)(void)) {
     uint16_t d16 = dt > 65535UL ? 65535 : (uint16_t)dt;
     if (d16 > t->max_us) t->max_us = d16;
     if (d16 > stats.max_run_us) stats.max_run_us = d16;
-    if (clock_us && dt > SCHED_OVERRUN_US) {             // cannot be preempted, but it will not run again
+    if (clock_us && dt > ((t->flags & F_SLOW) ? SCHED_OVERRUN_SLOW_US : SCHED_OVERRUN_US)) {             // cannot be preempted, but it will not run again
       if (stats.overruns != 255) stats.overruns++;
       terminate(t);
     }
@@ -162,6 +163,8 @@ void sched_sleep_periodic(Tcb* t, uint32_t now, uint16_t period_ms) {
   t->wake = next;
   t->state = TS_WAITING;
 }
+
+void sched_allow_slow(Tcb* t) { t->flags |= F_SLOW; }
 
 void sched_exit(Tcb* t) { terminate(t); }
 

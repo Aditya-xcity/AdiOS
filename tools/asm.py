@@ -9,6 +9,7 @@ Syntax (one statement per line, case-insensitive mnemonics, ';' starts a comment
             .org 0x0100      ; set the address of the following bytes
             .db 1, 2, "text", 0
             .dw 0x1234       ; little-endian
+            .equ KEY_UP, 0x10 ; named constant (defined before use)
 The output file holds the bytes from the lowest .org to the highest byte used (gaps are zero), so it can be
 placed in the bridge memory at that address (terminal.py --image prog.bin@0x0100). Opcode map: cpu.h.
 """
@@ -117,6 +118,14 @@ def assemble(text, base=0x0100):
                 emit = []
                 if head.lower() == ".org":
                     pc = value(args[0], syms, pass_no == 2) & 0xFFFF
+                    continue
+                if head.lower() == ".equ":                       # .equ NAME, value  (a constant; value may use earlier constants)
+                    if len(args) != 2 or not re.fullmatch(r"[A-Za-z_]\w*", args[0]):
+                        raise AsmError(".equ needs: NAME, value")
+                    if pass_no == 1:
+                        if args[0] in syms:
+                            raise AsmError(f"duplicate symbol {args[0]!r}")
+                        syms[args[0]] = value(args[1], syms, True)
                     continue
                 if head.lower() == ".db":
                     for a in args:

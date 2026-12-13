@@ -45,7 +45,7 @@ void     display_show_status(void);
 uint8_t  display_show_message(const char* text);   // chars kept (<= DISP_MSG_MAX)
 void     display_clear_output(void);
 
-#if ADIOS_ARCADE
+#if ADIOS_GFX
 // ---- Graphics for applications (games, animations). One owner at a time: while gfx_active() the shell renderer is
 // silent and the application draws into the same 16x2 cell buffer; only changed cells go to the LCD, and glyphs
 // 0..7 are the HD44780 custom characters. gfx_end() gives the screen back to the shell (terminal repainted).
@@ -56,6 +56,7 @@ void     gfx_clear(void);                    // fill the buffer with spaces (not
 void     gfx_cell(uint8_t col, uint8_t row, uint8_t ch);
 void     gfx_text(uint8_t col, uint8_t row, const char* s);
 void     gfx_glyph(uint8_t slot, const uint8_t* rows_progmem);   // defines custom character `slot` now (~3.3 ms)
+void     gfx_flush_row(uint8_t row);         // the changed cells of one row only (a full flush is about 13 ms, too long for one task callback)
 bool     gfx_flush(void);                    // writes the changed cells; true if anything was sent
 #endif
 

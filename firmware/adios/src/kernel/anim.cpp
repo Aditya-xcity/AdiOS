@@ -52,12 +52,13 @@ static void f_heart(uint8_t n) {
   text_P(4, 1, PSTR("BPM 72"));
 }
 static void i_wave(void) { }                                                       // glyphs are computed per frame
+static uint8_t half;                      // 0 / 1: which half of the frame this callback does (see anim_run)
 static void f_wave(uint8_t n) {
-  // 4 cells make one period of 20 pixels; the phase moves one pixel per frame, so all four glyphs are rebuilt every frame
-  // (4 x 3.3 ms, no cell changes: the cells always show glyph c&3, so nothing else is written).
+  // 4 cells make one period of 20 pixels; the phase moves one pixel per frame, so all four glyphs are rebuilt every frame: two per
+  // callback (2 x 3.3 ms), the cells always show glyph c&3, so nothing else is written.
   uint8_t phase = n % 20, rows[8];
   static const uint8_t y[20] PROGMEM = { 4, 3, 2, 1, 1, 1, 2, 3, 4, 5, 6, 7, 7, 7, 6, 5, 4, 4, 4, 4 };
-  for (uint8_t g = 0; g < 4; g++) {
+  for (uint8_t g = (uint8_t)(half * 2); g < half * 2 + 2; g++) {
     memset(rows, 0, 8);
     for (uint8_t col = 0; col < 5; col++) rows[pgm_read_byte(&y[(phase + g * 5 + col) % 20]) ] |= (uint8_t)(0x10 >> col);
     hal_lcd_glyph(g, rows);
@@ -92,7 +93,7 @@ int8_t anim_find(const char* name) {
 int8_t anim_start(Tcb* t, uint16_t id, uint16_t, uint32_t now) {
   if (id >= ANIM_COUNT) return SCHED_E_ARG;
   if (!gfx_begin()) return SCHED_E_BUSY;                    // no LCD, or a game / another animation owns it
-  t->u[0] = (uint8_t)id; t->u[1] = 0; t->u[2] = 0;
+  t->u[0] = (uint8_t)id; t->u[1] = 0; t->u[2] = 0; t->u[3] = 0;
   sched_sleep(t, 0, now);
   return SCHED_OK;
 }
@@ -104,9 +105,13 @@ void anim_run(Tcb* t, uint32_t now) {
   void (*init)(void) = (void (*)(void))pgm_read_word(&anims[t->u[0]].init);
   void (*frame)(uint8_t) = (void (*)(uint8_t))pgm_read_word(&anims[t->u[0]].frame);
   if (!t->u[2]) { init(); t->u[2] = 1; sched_sleep_periodic(t, now, 20); return; }   // glyph upload gets a callback of its own (<= 4 x 3.3 ms)
-  gfx_clear();
-  frame(t->u[1]++);
-  gfx_flush();
+  // A frame takes two scheduler turns: row 0 is drawn and flushed, then row 1 (a full repaint is ~13 ms, over half of the 20 ms limit).
+  half = t->u[3];
+  if (!half) gfx_clear();
+  frame(t->u[1]);
+  gfx_flush_row(half);
+  if (!half) { t->u[3] = 1; return; }                          // ready again at once: the second row next turn
+  t->u[3] = 0; t->u[1]++;
   sched_sleep_periodic(t, now, (uint16_t)(pgm_read_byte(&anims[t->u[0]].period) * PERIOD_UNIT));
 }
 #endif

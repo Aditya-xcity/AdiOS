@@ -157,6 +157,7 @@ static int8_t cmd_xsum(uint8_t argc, char** argv) {
 
 #endif   // ADIOS_XCMDS
 
+#if ADIOS_VMSTAT
 // Cache and link statistics: label table + one value per line. One generator: the LCD pages through it.
 static const char vms_labels[] PROGMEM = "HITS\0FAULTS\0HIT%\0EVICT\0WRBACK\0RESIDENT\0DIRTY\0PINNED\0FRAMES\0LINK TX\0RETRY\0TIMEOUT\0CRC";
 static bool gen_vmstat(uint8_t i, Print& o, bool lcd) {
@@ -185,6 +186,7 @@ static bool gen_vmstat(uint8_t i, Print& o, bool lcd) {
   o.print((const __FlashStringHelper*)m); o.print(' '); o.print(v);
   return true;
 }
+#endif   // ADIOS_VMSTAT
 
 #if ADIOS_XCMDS
 static int8_t cmd_swap(uint8_t argc, char** argv) {

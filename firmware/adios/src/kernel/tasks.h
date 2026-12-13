@@ -23,7 +23,12 @@ enum {
   TT_NTYPES
 };
 
-void tasks_init(void);                       // registers the task types with the scheduler
+void tasks_init(void);
+
+#if ADIOS_GFX
+bool app_keys_active(void);                  // a game or CPU program owns the keyboard (and the LCD)
+void app_key(uint8_t k);                     // deliver one key to it
+#endif                       // registers the task types with the scheduler
 
 #if ADIOS_LANG
 #include "lang.h"

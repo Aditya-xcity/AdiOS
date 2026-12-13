@@ -56,7 +56,7 @@ def run(port):
     check("bad line number", s.cmd("99999 x") == ["BAD LINE NUMBER (1..65535)"] and s.cmd("0 x") == ["BAD LINE NUMBER (1..65535)"])
     check("line too long", s.cmd("1 " + "x" * 61) == ["LINE TOO LONG (max 60)"])
     st = s.cmd("prog stat")
-    check("prog stat", st[0] == "LINES 2" and st[1].startswith("BYTES ") and st[1].endswith("/1024"), st)
+    check("prog stat", st[0] == "LINES 2" and st[1].startswith("BYTES ") and st[1].endswith("/1020"), st)
 
     # ---- running real programs; expected output computed in Python -------------------------------------------------
     program(s, ["10 A=0", "20 B=1", "30 FOR I=1 TO 15", "40 PRINT A", "50 T=A+B", "60 A=B", "70 B=T", "80 NEXT I"])
