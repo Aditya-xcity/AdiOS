@@ -18,7 +18,7 @@
 The pin map is in `firmware/adios/src/config/config.h` and `docs/hardware_map.json`. `firmware/diagnostics/diagnostics.ino` is an early bring-up sketch whose pin names are wrong (D7 `WHITE_LED`, D8 `BUZZER`, D10 `BLUE_LED`); it is kept for reference only.
 
 ## Verification status
-- **Observed by the author** (see [TESTING.md](TESTING.md#physical-verification)): LCD terminal, both LEDs, shell, task commands, buzzer beep, and `sound test` pitch steps and DC level.
+- **Observed by the author during early development** (see [TESTING.md](TESTING.md#physical-verification)): LCD terminal, both LEDs, shell, task commands, buzzer beep, and `sound test` pitch steps and DC level.
 - **Not observed**: music engine melodies (tempo, pitch accuracy), Dino sound effects, the LCD graphics, animations and CPU games, and anything in the checklist in TESTING.md.
 - Chip identity: the device signature read returns flash contents on this board rather than the signature row, so `sysinfo` reports it as unreliable (`BAD`). The firmware runs as a standard `arduino:avr:uno` build.
 

@@ -148,12 +148,18 @@ Two timing assertions (longest task callback below 20 ms in the CPU and applicat
 - Cooperative scheduling with no memory protection: a task that never returns is detected only after the fact (20 ms) and by the watchdog.
 - Host-backed memory is volatile, depends on the laptop being present, and a miss stalls the scheduler for up to 3 s in the worst case.
 - Flash does not hold every feature at once; see the profile table.
+- Scheduling latency depends on the host: a CPU task's callback includes waiting for the laptop, so the longest callback varies with USB and Windows load. Two test assertions bounding it (20 ms) are kept unchanged and fail intermittently ([docs/TESTING.md](docs/TESTING.md#known-intermittent-failures)).
 - The terminal and bridge (`tools/terminal.py`) are Windows-only.
 - Automated tests cannot see the LCD glass, the LEDs or the buzzer. Only the items in the physical checklist marked observed have been seen by a person; the graphics, games, animations and music melodies have not ([docs/TESTING.md](docs/TESTING.md#physical-verification)).
 - The device signature read is unreliable on the test board, so chip identity is not independently verified.
 
 ## Acknowledgments
-Development used Claude (Anthropic) as a coding assistant for implementation, test writing and documentation. The author reviewed the results, ran the hardware tests and is responsible for the project. Reference projects consulted for ideas (nothing copied) and melody-source licensing notes are in [docs/GRAPHICS.md](docs/GRAPHICS.md) and [docs/MUSIC_SOURCES.md](docs/MUSIC_SOURCES.md).
+AdiOS was developed as an independent embedded systems project by Aditya Bhardwaj, with AI-assisted implementation, debugging and testing.
+
+## Third-party components
+- Firmware images link the Arduino AVR core and `EEPROM` library (LGPL-2.1) and avr-libc; they are installed with the toolchain and not included in this repository. Anyone distributing compiled firmware must comply with their licences.
+- `pyserial` (BSD-3-Clause) is installed with pip. `firmware/diagnostics` (an early bring-up sketch) needs the separately installed `LiquidCrystal_I2C` library.
+- The built-in melodies are public-domain compositions (traditional, Beethoven, Pierpont) in our own simplified transcriptions, plus one original jingle; see [docs/MUSIC_SOURCES.md](docs/MUSIC_SOURCES.md). Reference projects for the games were read for ideas only and nothing was copied ([docs/GRAPHICS.md](docs/GRAPHICS.md)).
 
 ## License
-Not yet selected.
+MIT, see [LICENSE](LICENSE). It covers the code and original material in this repository, not the third-party components above.

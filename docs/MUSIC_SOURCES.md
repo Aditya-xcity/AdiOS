@@ -50,16 +50,16 @@ Format notes (useful for our own engine): both families use pitch + duration pai
 
 Only these are bundled (kernel/songs.cpp, 5 melodies in flash, about 230 bytes of note data):
 
-| ID | Name | Composition | Rights basis (secondary sources, **verify**) | Our data |
+| ID | Name | Composition | Rights basis | Our data |
 |---|---|---|---|---|
-| 1 | Twinkle | Traditional children's tune | Traditional melody; its origin as "Ah! vous dirai-je, Maman" is stated in a code comment from general knowledge and was **not verified** by the searches done | transcribed by us from the well-known melody |
+| 1 | Twinkle | Traditional children's tune | Anonymous French tune "Ah! vous dirai-je, maman", first published 1761 ([Wikipedia](https://en.wikipedia.org/wiki/Ah!_vous_dirai-je,_maman)); public domain by age (no source states its status directly; more than 260 years old). Checked 2026-12-14 | transcribed by us from the well-known melody |
 | 2 | Ode Joy | Beethoven, Symphony No. 9, 4th movement, 1824 | Composer died 1827. Score pages: [IMSLP, Symphony No. 9 Op. 125](https://imslp.org/wiki/Symphony_No.9,_Op.125_(Beethoven,_Ludwig_van)); IMSLP notes that later editions may carry their own rights. A public-domain typeset of the theme: [Mutopia ode-a4.pdf](https://sca.uwaterloo.ca/Mutopia/ftp/BeethovenLv/ode/ode-a4.pdf) | main theme twice, our transcription |
 | 3 | FurElise | Beethoven, Bagatelle in A minor, WoO 59, composed c. 1810, first published 1867 | [IMSLP, WoO 59](https://imslp.org/wiki/F%FCr_Elise,_WoO_59_(Beethoven,_Ludwig_van)) lists 19th/early-20th-century editions; modern arrangements and a 2006 transcription listed there may still be protected and are **not used** | opening theme only, our transcription |
-| 4 | Jingle | "Jingle Bells" (originally "One Horse Open Sleigh"), James Lord Pierpont, copyrighted 1857 | Described as public domain by secondary sources ([IMSLP page](https://imslp.org/wiki/The_One_Horse_Open_Sleigh_(Pierpont%2C_James)), [Library of Congress blog](https://blogs.loc.gov/music/2010/12/jingle-bells/)); no legal reasoning given, verify | refrain, our transcription |
+| 4 | Jingle | "Jingle Bells" (originally "One Horse Open Sleigh"), James Lord Pierpont, copyrighted 1857 | Pierpont lived 1822 to 1893. Listed as public domain by [Project Gutenberg](https://www.gutenberg.org/ebooks/10535) and [Hymnary](https://hymnary.org/text/dashing_through_the_snow?extended=true); also [IMSLP](https://imslp.org/wiki/The_One_Horse_Open_Sleigh_(Pierpont%2C_James)). Checked 2026-12-14. Newer arrangements and editions may be protected and are not used | refrain, our transcription |
 | 5 | AdiOS | Original jingle, 17 notes | Written for this project | original |
 | (6) | TEST | three notes of 400 ms | Exists only in debug builds, for the timing tests | original |
 
-**Important caveat:** the note data were written from knowledge of the standard melodies, with simplified rhythms. They were **not compared against the scans linked above**. Automated checks only confirm internal consistency (pitches in range, every bar line is hit, each tune ends on its tonic, opening notes match an independent list); whether they sound right is a **listening check that the user has not done yet**.
+**Summary (2026-12-14):** every compositional work bundled is in the public domain (composers died 1827 and 1893, or the tune is traditional) or is original to this project; the note data are our own transcriptions, not copied from any edition. This is not legal advice. **Important caveat:** the note data were written from knowledge of the standard melodies, with simplified rhythms. They were **not compared against the scans linked above**. Automated checks only confirm internal consistency (pitches in range, every bar line is hit, each tune ends on its tonic, opening notes match an independent list); whether they sound right is a **listening check that the user has not done yet**.
 
 None of the GitHub repositories from section 1 was used, copied or adapted. No melody that is a modern copyrighted work (Doraemon, Harry Potter, Super Mario, Tetris arrangement, Nokia sound mark, film songs) is bundled.
 

@@ -68,7 +68,7 @@ An earlier theory that a console write could interleave into a link frame (the U
 ## Physical verification
 Automated tests see serial text and the firmware's own LCD frame buffer. They cannot see the glass, the LEDs or hear the buzzer. Nothing in this section is marked passed unless a person has observed it.
 
-### Observed by the author
+### Observed by the author during early development
 | Item | Image | Result |
 |---|---|---|
 | Terminal: help, up/down and page navigation, stationary display, cursor editing, clear, reboot | first LCD-terminal release | passed |
