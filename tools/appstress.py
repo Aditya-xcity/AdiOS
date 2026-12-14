@@ -1,6 +1,6 @@
 """Repeated launches of CPU applications: Esc / Ctrl+C at random moments, then check that the shell, the LCD ownership and the memory are intact.
 
-    python tools/appstress.py [--port COM11] [--launches 60] [--seed 1]
+    python tools/appstress.py [--port PORT] [--launches 60] [--seed 1]
 
 Needs a CPU graphics build:  python tools/upload.py --cpu --gfx   (or --appstats). After every launch the pool must have exactly the free
 blocks it had before (no leak), the stack minimum must not shrink, `ps` must show no live task, the keyboard must belong to the shell again
@@ -94,8 +94,7 @@ def main(port, launches, seed):
         if free != base_free: bad.append(f"pool blocks {free} != {base_free}")
         if stk < 200: bad.append(f"stack min fell to {stk} B (floor 200)")
         if bad:
-            # A long PC stall (a Windows scheduling hiccup of seconds) makes the board fall back to 9600 baud by design; that is a link event, not an
-            # application fault. Recover the link and count it; only a failure that survives a healthy link counts against the firmware.
+            # Recover the link so the run can continue, but a link loss is a failure of the system under test and is reported as one.
             s.pump(5.0)
             s.buf = b""
             relinked = False
@@ -110,16 +109,17 @@ def main(port, launches, seed):
             ps_alive = relinked and any("CPU" in l and re.search(r"\s(RUN|REA|WAI|PAU)", l) for l in s.cmd("ps"))
             if relinked and not ps_alive and not any(x.startswith("pool") or x.startswith("stack") for x in bad):
                 link_events += 1
-                print(f"[link event] launch {n} ({name}): {', '.join(bad)}; link restored, continuing; quit out={out[-100:]!r} shell out={shell_buf!r}")
+                print(f"[LINK EVENT] launch {n} ({name}): {', '.join(bad)}; link restored; quit out={out[-100:]!r} shell out={shell_buf!r}")
                 base_free, _ = mem_state(s)
             else:
                 fails += 1
                 print(f"[FAIL] launch {n} ({name}, quit 0x{quit_key:02X}): {', '.join(bad)}  out={out[-80:]!r}")
     st = s.cmd("status")
     print(f"launches {launches}, failures {fails}, link events {link_events}, board reboots {reboots}, stack min {stk_min} B, TASKMAX {next((l for l in st if l.startswith('TASKMAX')), '?')}")
-    print("APPSTRESS", "PASS" if fails == 0 else "FAIL")
+    ok = fails == 0 and link_events == 0
+    print("APPSTRESS", "PASS" if ok else "FAIL")
     s.close()
-    return fails == 0
+    return ok
 
 
 if __name__ == "__main__":

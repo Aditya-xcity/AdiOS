@@ -215,5 +215,68 @@ class BridgeTests(unittest.TestCase):
             self.b.load_image(self.b.capacity - 2, b"abcd")
 
 
+class FakeSerial:
+    """Just enough of a serial port for HostLink: bytes arrive in chunks, one chunk per read."""
+    def __init__(self):
+        self.rx, self.tx, self.baudrate = [], bytearray(), 250000
+
+    @property
+    def in_waiting(self):
+        return len(self.rx[0]) if self.rx else 0
+
+    def read(self, n):
+        return self.rx.pop(0) if self.rx else b""
+
+    def write(self, d):
+        self.tx += d
+
+    def flush(self):
+        pass
+
+
+class HostLinkFramingTest(unittest.TestCase):
+    """A frame that reaches the PC in several reads must not be abandoned: only 20 ms of silence does that."""
+
+    def setUp(self):
+        import hostlink
+        self.hl = hostlink
+        self.ser = FakeSerial()
+        self.now = [100.0]
+        self.link = hostlink.HostLink(self.ser, sb.Bridge())
+        self.link.clock = lambda: self.now[0]
+        self.link.rx_at = self.now[0]
+        self.link.linked = True
+        self.link.switched_at = self.link.last_frame = self.now[0]
+
+    def step(self, dt, chunk=None):
+        self.now[0] += dt
+        if chunk is not None:
+            self.ser.rx.append(chunk)
+        return self.link.poll()
+
+    def test_split_frame_with_short_gaps_is_delivered_not_spilled_as_text(self):
+        payload = bytes(32)                                           # a zero-filled page: the worst case for the garbage heuristic
+        f = sb.encode(sb.LT_WRITE, 7, struct.pack("<HHB", 0x1234, 64, 32) + payload)
+        text = b""
+        for i in range(0, len(f), 9):
+            text += self.step(0.001, f[i:i + 9])
+            for _ in range(5):                                        # empty polls between the chunks (a 1 ms poll loop)
+                text += self.step(0.001)
+        self.assertEqual(text, b"")
+        self.assertEqual(self.link.frames_seen, 1)
+        self.assertTrue(self.link.linked and self.link.reverts == 0)
+        self.assertTrue(self.ser.tx)                                  # the bridge answered
+
+    def test_stalled_partial_frame_is_abandoned_after_20ms(self):
+        f = sb.encode(sb.LT_PING, 1)
+        self.step(0.001, f[:3])
+        self.step(0.015)
+        self.assertEqual(self.link.demux.dropped, 0)                  # 15 ms: still waiting for the rest
+        self.step(0.010)
+        self.assertEqual(self.link.demux.dropped, 1)                  # 25 ms: abandoned
+        self.step(0.001, f)
+        self.assertEqual(self.link.frames_seen, 1)                    # and the next frame is parsed normally
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

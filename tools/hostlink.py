@@ -3,19 +3,19 @@
 The laptop only (a) shows text, (b) forwards keys, (c) stores bytes for the Arduino. This class is shared by
 terminal.py and the device tests, so both speak exactly the same protocol.
 
-Rules implemented here (docs/LINK_PROTOCOL.md):
+Rules implemented here (docs/PROTOCOL.md):
   * 9600 raw text until the Arduino sends a BAUD request; the ACK goes out at the OLD rate, then the port
     switches. If no valid frame arrives within `hello_wait` seconds the port reverts to 9600.
   * Linked: keystrokes travel only inside KEY frames; the link must show a frame at least every
     `silence` seconds (the Arduino pings once a second) or the port reverts to 9600 (Arduino reset/crash).
 """
-import struct
 import time
 
-from storage_bridge import Bridge, Demux, LT_BAUD, LT_KEY, SYNC, encode
+from storage_bridge import Bridge, Demux, LT_BAUD, LT_KEY, encode
 
 BASE_BAUD = 9600
 KEY_CHUNK = 8
+IDLE_S = 0.020                        # a partial frame is abandoned only after this much line silence (docs/PROTOCOL.md; firmware link_rx_timeout)
 
 
 class HostLink:
@@ -36,14 +36,25 @@ class HostLink:
         self.keybuf = bytearray()
         self.key_at = 0.0
         self.fault_hook = None            # tests: f(frame_bytes) -> bytes to actually send (or None to drop)
+        self.clock = time.monotonic       # tests: replaced by a fake clock
+        self.rx_at = self.clock()         # when a byte last arrived
 
     # ---- device -> screen -------------------------------------------------------------------------
     def poll(self):
         """Reads what is waiting, answers frames, returns the console text bytes."""
         n = self.ser.in_waiting
         data = self.ser.read(n) if n else b""
-        text, frames = self.demux.feed(data) if data else self.demux.idle()
-        now = time.monotonic()
+        now = self.clock()
+        if data:
+            self.rx_at = now
+            text, frames = self.demux.feed(data)
+        elif now - self.rx_at >= IDLE_S:
+            # Only a real stall abandons a partial frame. A USB-serial adapter delivers a 40-byte frame in several reads a millisecond
+            # or more apart; abandoning on the first empty read destroyed such frames and spilled their payload out as console text.
+            self.rx_at = now
+            text, frames = self.demux.idle()
+        else:
+            text, frames = b"", []
         for ftype, seq, payload in frames:
             self.frames_seen += 1
             if self.mute:
@@ -88,7 +99,7 @@ class HostLink:
         self.demux = Demux()
         self.garbage = 0
         self.linked = baud != BASE_BAUD                 # a BAUD request for 9600 is the Arduino ending the link politely
-        self.switched_at = time.monotonic()
+        self.switched_at = self.clock()
         self.log("link: %d baud" % baud)
 
     def revert(self, why=""):
