@@ -15,7 +15,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pyserial
-      - run: python tools/test.py host
+      - name: Run host tests
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! python tools/test.py host 2>&1 | tee host.log; then
+            grep -n -i -E "error|fail|traceback|undefined|not found|cannot" host.log | head -25 | sed 's/^/::error::/'
+            exit 1
+          fi
 
   firmware:
     name: Firmware build (${{ matrix.profile }})
