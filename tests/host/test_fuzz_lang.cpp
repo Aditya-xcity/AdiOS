@@ -1,4 +1,4 @@
-// Phase 8 robustness tests for AdiScript: random programs (token soup and raw bytes) and CORRUPT program stores
+// Robustness tests for AdiScript: random programs (token soup and raw bytes) and CORRUPT program stores
 // (what an EEPROM looks like after a power loss in the middle of an edit). Invariants checked on every step:
 //   - every store access is inside [0, size)           - the interpreter state never leaves its arrays (guard words)
 //   - a PRINT never exceeds LANG_PRINT_MAX             - error codes are valid                - nothing crashes or hangs

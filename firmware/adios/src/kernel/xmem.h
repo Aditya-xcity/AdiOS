@@ -1,4 +1,4 @@
-// External-memory peripheral glue (phase 3): owns the framed link to the laptop, the baud-rate
+// External-memory peripheral glue: owns the framed link to the laptop, the baud-rate
 // negotiation with 9600 fallback, the keep-alive, framed keyboard input, and the virtual-memory cache
 // that sits on top of the link. Compiled only when ADIOS_VM is 1.
 //

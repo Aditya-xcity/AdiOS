@@ -1,4 +1,4 @@
-// AdiCPU-8: a small virtual CPU with a 64 KB address space, executed by the Arduino (phase 5).
+// AdiCPU-8: a small virtual CPU with a 64 KB address space, executed by the Arduino.
 //
 // Registers: A (accumulator), B, C (8-bit), BC used as a 16-bit pointer (B = high byte), PC, SP (16-bit), flags Z, C, N.
 // Memory: 65,536 bytes reached through CpuEnv.rd/wr. On the board that memory is the laptop's RAM behind the page

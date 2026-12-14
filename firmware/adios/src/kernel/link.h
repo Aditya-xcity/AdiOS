@@ -1,9 +1,9 @@
-// Framed memory-transfer protocol, device side (phase 3a preparation; compiled only when ADIOS_VM is 1).
+// Framed memory-transfer protocol, device side (compiled only when ADIOS_VM is 1).
 // Pure C++: bytes in and out through a small I/O table, so it is host-tested with a fake bridge and
 // injected faults; the firmware links it through kernel/xmem.cpp.
 //
 // Frame:  0x1E | type | seq | len | payload[len] | crc16-CCITT(type|seq|len|payload), little-endian.
-// Rules (approved 2026-12-12): the Arduino starts every transaction; ONE request outstanding; each
+// Rules : the Arduino starts every transaction; ONE request outstanding; each
 // request has a sequence number; replies must carry the same number (anything else is a late or
 // duplicate reply and is discarded); timeout LINK_TIMEOUT_MS = 1000 ms (config.h) with a bounded number of
 // attempts; a retry reuses the SAME sequence number, which is safe because the bridge keeps the last

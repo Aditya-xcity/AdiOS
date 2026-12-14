@@ -219,7 +219,7 @@ static void model_based() {
   CHECK(mismatches == 0);
 }
 
-// phase 8: pool_data (raw frame pointer used by the page cache) and the snapshot API (used by `blocks`)
+// pool_data (raw frame pointer used by the page cache) and the snapshot API (used by `blocks`)
 static void data_pointer_and_snapshot() {
   pool_init();
   uint8_t h = A(3, 70);                                          // 3 blocks

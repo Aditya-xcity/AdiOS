@@ -1,5 +1,5 @@
 """Tests for AdiCPU-8 applications (games): the real assembler output runs on the real C++ CPU inside tests/host/app_run.cpp,
-which implements the application ports of docs/APPS.md (LCD cells, glyphs, keys, tone, sleep). Every check asserts game
+which implements the application ports of docs/GRAPHICS.md (LCD cells, glyphs, keys, tone, sleep). Every check asserts game
 behaviour: the LCD frame, variables read back from memory, and what the program did with the ports."""
 import pathlib
 import shutil

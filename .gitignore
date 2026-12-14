@@ -1,3 +1,21 @@
+# build output and caches
 build/
 __pycache__/
 *.pyc
+*.o
+*.exe
+*.elf
+*.hex
+*.eep
+*.bin
+
+# logs and scratch
+*.log
+*.out
+*.flag
+
+# editor and tool configuration
+.vscode/
+.idea/
+.claude/
+CLAUDE.md

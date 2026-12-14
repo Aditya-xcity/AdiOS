@@ -7,7 +7,7 @@ void shell_error_notify(void);         // red pulse + error beep, only if alerts
 bool shell_alerts(void);
 void shell_alerts_set(bool on);
 
-// Control bytes (single-byte events; documented in docs/SERIAL_PROTOCOL.md).
+// Control bytes (single-byte events; documented in docs/PROTOCOL.md).
 //   entry mode: edit the command line      viewer mode: scroll the output
 #define K_HOME   0x01   // start of line                top
 #define K_LEFT   0x02   // cursor left

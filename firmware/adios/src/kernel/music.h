@@ -2,7 +2,7 @@
 // The task reads one note at a time from PROGMEM, claims the buzzer for the whole song through the
 // syscall layer, and schedules note on / gap / next note as absolute deadlines (no drift, no
 // delay() loops). Pausing silences the buzzer; killing the task releases it.
-// Future host-supplied songs (phase 3) would use the same byte format.
+// Host-supplied songs would use the same byte format.
 #pragma once
 #include <stdint.h>
 #include "sched.h"

@@ -1,4 +1,4 @@
-// Host tests for the Dino Run game logic (phase 10).
+// Host tests for the Dino Run game logic.
 // SOURCES: ../../firmware/adios/src/kernel/game_dino.cpp
 // DEFINES: ADIOS_ARCADE=1
 #include <cstdio>

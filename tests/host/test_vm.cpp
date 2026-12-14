@@ -280,7 +280,7 @@ static void metadata_budget() {
   CHECK(b <= 100);
 }
 
-// phase 8: the inspection API behind `vmstat` / `swap` (policy getter, frame count, per-frame info, stats reset)
+// the inspection API behind `vmstat` / `swap` (policy getter, frame count, per-frame info, stats reset)
 static void inspection_api() {
   pool_init();
   Synth s(64 * 1024); VmBackend be = backend(&s);

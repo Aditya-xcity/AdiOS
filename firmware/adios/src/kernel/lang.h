@@ -1,4 +1,4 @@
-// AdiScript: a small line-numbered BASIC-style language, interpreted on the Arduino (phase 4).
+// AdiScript: a small line-numbered BASIC-style language, interpreted on the Arduino.
 //
 //   10 FOR I = 1 TO 5
 //   20 PRINT "square of "; I; " is "; I * I

@@ -1,4 +1,4 @@
-// Dino Run: game logic for the 16x2 LCD (phase 10). Pure C++ (no Arduino dependency): host-tested, including a
+// Dino Run: game logic for the 16x2 LCD. Pure C++ (no Arduino dependency): host-tested, including a
 // reactive "bot" that must be able to survive the generated obstacle course with the chosen constants.
 //
 // Geometry: 16 columns x 2 rows. The dinosaur stands in column DINO_COL, on the ground (row 1) or in the air (row 0).

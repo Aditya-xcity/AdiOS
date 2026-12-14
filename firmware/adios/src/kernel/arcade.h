@@ -1,4 +1,4 @@
-// Arcade glue (phase 10): runs a game as a scheduler task on top of the LCD graphics API (gfx_*), routes the keyboard to it
+// Arcade glue: runs a game as a scheduler task on top of the LCD graphics API (gfx_*), routes the keyboard to it
 // while it runs, keeps the high score in EEPROM, and gives the LCD and the keyboard back to the shell when it ends.
 #pragma once
 #include <stdint.h>

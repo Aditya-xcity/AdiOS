@@ -1,6 +1,6 @@
-// Software virtual-memory manager (phase 3 preparation; compiled only when ADIOS_VM is 1).
+// Software virtual-memory manager (compiled only when ADIOS_VM is 1).
 //
-// What it is: a page cache over a byte-addressable backing store (in phase 3 that store is a raw
+// What it is: a page cache over a byte-addressable backing store (the store is a raw
 // memory peripheral on the laptop, reached over the framed serial link). Pages are 32 bytes. Resident
 // frames are blocks of the shared allocator pool (owner OWNER_VM): there is no second buffer. There
 // is NO per-page table: the backing store is addressed directly by virtual address, so only the

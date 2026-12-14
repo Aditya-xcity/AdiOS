@@ -1,7 +1,7 @@
 #include "hal.h"
 #include <avr/interrupt.h>
 
-// UART0 driver (phase 8). Replaces the Arduino core's HardwareSerial: same behaviour (interrupt-driven
+// UART0 driver. Replaces the Arduino core's HardwareSerial: same behaviour (interrupt-driven
 // 64-byte rings, 8N1, double-speed divisor), minus the multi-port generality that cost flash.
 // The rings are single-producer/single-consumer, so no locking is needed except around the tx-enable bit.
 #define UART_RING 64

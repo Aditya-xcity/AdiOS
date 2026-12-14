@@ -1,4 +1,4 @@
-// LCD animations (phase 10): `anim list | play NAME | stop`. Each animation is a small frame function drawn through the gfx_* API
+// LCD animations: `anim list | play NAME | stop`. Each animation is a small frame function drawn through the gfx_* API
 // by a scheduler task (TT_ANIM). The keyboard stays with the shell, so a running animation never takes input away; it owns only
 // the LCD (gfx_begin) until `anim stop`, `kill`, or reboot.
 #pragma once

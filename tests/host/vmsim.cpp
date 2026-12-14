@@ -1,6 +1,6 @@
 // Page-cache simulation of CPU applications: the REAL vm.cpp + pool.cpp + cpu.cpp, a synthetic backend, application ports counted.
 //   vmsim IMAGE.bin ORG FRAMES POLICY(0 fifo,1 lru) FRAMES_TO_RUN
-// Prints misses/hits per frame (a frame = one OUT 7). Not a test: used for the phase 10 locality analysis (docs/APPS.md).
+// Prints misses/hits per frame (a frame = one OUT 7). Not a test: used for the locality analysis (docs/GRAPHICS.md).
 // SOURCES: ../../firmware/adios/src/kernel/cpu.cpp ../../firmware/adios/src/kernel/vm.cpp ../../firmware/adios/src/kernel/pool.cpp
 // DEFINES: ADIOS_CPU=1 ADIOS_VM=1
 #include <cstdio>

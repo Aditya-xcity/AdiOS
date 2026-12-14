@@ -1,4 +1,4 @@
-// AdiOS Phase 1.2: serial link qualification spike. NOT part of AdiOS; flash it, run
+// AdiOS serial link qualification spike. NOT part of AdiOS; flash it, run
 // `python tools\linktest.py`, then restore the production firmware (tools\upload.py).
 //
 // Own UART driver (the Arduino core's RX interrupt discards the overrun/framing flags, so it

@@ -196,7 +196,7 @@ static uint8_t cpu_in(void* ctx, uint8_t p) {
 }
 static void    cpu_flush(CpuTask* c) { if (c->n) { shell_task_print(c->line, c->n); c->n = 0; } }
 #if ADIOS_GFX
-// Ports 5..10 (docs/APPS.md): the program draws through the cell buffer of the display module and the LCD is flushed on request.
+// Ports 5..10 (docs/GRAPHICS.md): the program draws through the cell buffer of the display module and the LCD is flushed on request.
 static void cpu_gfx_port(CpuTask* c, uint8_t p, uint8_t v) {
   if (cpu_gfx != 1) {
     if (cpu_gfx == 2 || !gfx_begin()) { cpu_gfx = 2; return; }

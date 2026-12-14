@@ -1,5 +1,5 @@
 // Host driver for AdiCPU-8 APPLICATIONS (games): the reference implementation of the application ports described in
-// docs/APPS.md, running the same cpu.cpp that runs on the Arduino. Not a test by itself: tests/host/test_apps.py builds and drives it.
+// docs/GRAPHICS.md, running the same cpu.cpp that runs on the Arduino. Not a test by itself: tests/host/test_apps.py builds and drives it.
 //
 //   app_run IMAGE.bin ORG --time MS [--keys T:HEX,T:HEX..] [--peek ADDR:LEN ..] [--seed N]
 //

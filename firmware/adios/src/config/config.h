@@ -4,7 +4,7 @@
 
 #define ADIOS_VERSION_STR   "0.1.1"
 #define ADIOS_VERSION_SHORT "0.1"
-#define ADIOS_PROFILE_STR   "Core (phase 1.1)"
+#define ADIOS_PROFILE_STR   "Core"
 
 // Diagnostic build (python tools\build.py --debug): adds the LCD dump control byte 0x1F,
 // `lcd dump` and `testout`. Production builds contain none of them.
@@ -36,21 +36,21 @@
 #ifndef ADIOS_VM
 #define ADIOS_VM 0
 #endif
-// AdiScript interpreter (phase 4): line-numbered BASIC-style programs stored in EEPROM, run as a scheduler task.
+// AdiScript interpreter: line-numbered BASIC-style programs stored in EEPROM, run as a scheduler task.
 #ifndef ADIOS_LANG
 #define ADIOS_LANG 0
 #endif
 
-// Virtual CPU (phase 5): needs ADIOS_VM (its 64 KB address space is the laptop's memory behind the page cache).
+// Virtual CPU: needs ADIOS_VM (its 64 KB address space is the laptop's memory behind the page cache).
 #ifndef ADIOS_CPU
 #define ADIOS_CPU 0
 #endif
-// Arcade (phase 10): LCD graphics engine (custom characters), `game dino`, `anim`. Needs ADIOS_BUZZER for optional sound effects.
+// Arcade: LCD graphics engine (custom characters), `game dino`, `anim`. Needs ADIOS_BUZZER for optional sound effects.
 #ifndef ADIOS_ARCADE
 #define ADIOS_ARCADE 0
 #endif
 // LCD graphics API (gfx_*, custom characters) without the native games: used by the arcade profile and by the CPU "apps" profile,
-// where games are AdiCPU-8 programs that draw through ports 5..10 (docs/APPS.md).
+// where games are AdiCPU-8 programs that draw through ports 5..10 (docs/GRAPHICS.md).
 #ifndef ADIOS_GFX
 #define ADIOS_GFX ADIOS_ARCADE
 #endif
@@ -71,7 +71,7 @@
 #define ADIOS_XCMDS 1
 #endif
 
-// Link tuning (docs/LINK_PROTOCOL.md). The fast rate is NEGOTIATED; 9600 is always the fallback.
+// Link tuning (docs/PROTOCOL.md). The fast rate is NEGOTIATED; 9600 is always the fallback.
 #define LINK_FAST_BAUD       250000UL
 #define LINK_TIMEOUT_MS      1000       // per attempt; host stalls of up to 1.4 s were measured, so a single miss is not a failure
 #define LINK_ATTEMPTS        3          // bounded retries (same sequence number each time)
@@ -120,7 +120,7 @@ static_assert(LCD_I2C_HZ <= 100000UL, "LCD driver timing is only valid up to 100
 // The last EEPROM bytes are reserved for application settings (the Dino high score); the AdiScript store stops before them.
 #define EEPROM_RESERVED 4
 
-// ---- Watchdog (phase 8) ----
+// ---- Watchdog ----
 // Every wait loop that can last longer than a main-loop pass kicks it (kernel_poll, print_yield, xmem_yield). 4 s = longer than the
 // longest legitimate blocking path (a link transaction: 3 attempts x 1 s, each of which also kicks it).
 
