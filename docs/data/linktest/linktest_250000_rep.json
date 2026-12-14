@@ -1,0 +1,50 @@
+{
+ "baud": 250000,
+ "payload": 32,
+ "started": "2026-12-12 20:48:49",
+ "main": {
+  "label": "main qualification run",
+  "frames": 32768,
+  "payload": 32,
+  "lcd_mode": 2,
+  "key_every": 4,
+  "counts": {
+   "sent": 32768,
+   "ok": 32768,
+   "corrupt_undetected": 0,
+   "missing": 0,
+   "duplicate": 0,
+   "unexpected": 0,
+   "wrong_type": 0,
+   "late": 0
+  },
+  "seconds": 154.1,
+  "payload_bytes_each_way": 1048576,
+  "throughput_payload_Bps_total": 13606,
+  "wire_utilisation_pct": 64.6,
+  "latency": {
+   "min_ms": 3.66,
+   "median_ms": 4.16,
+   "p95_ms": 5.96,
+   "p99_ms": 16.44,
+   "max_ms": 112.92
+  },
+  "arduino": {
+   "rx_bytes": 1302541,
+   "frames_ok": 40963,
+   "crc_err": 0,
+   "hw_overrun": 0,
+   "frame_err": 0,
+   "ring_drops": 0,
+   "stray_bytes": 0,
+   "partial_timeouts": 0,
+   "tx_frames": 32770,
+   "keys": 8192,
+   "lcd_writes": 3076,
+   "lcd_present": 1
+  },
+  "host_crc_err": 0,
+  "host_stray": 0
+ },
+ "finished": "2026-12-12 20:51:24"
+}

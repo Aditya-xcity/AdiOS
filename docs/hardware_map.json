@@ -1,0 +1,22 @@
+{
+    "project": "AdiOS",
+    "board": "Arduino Uno",
+    "microcontroller": "ATmega328P",
+    "serial": {
+        "baud_rate": 9600,
+        "note": "port is detected automatically or set with --port / ADIOS_PORT"
+    },
+    "hardware": {
+        "buzzer": 7,
+        "red_led": 9,
+        "green_led": 10,
+        "unverified_pin": 8,
+        "lcd": {
+            "columns": 16,
+            "rows": 2,
+            "address": "0x27",
+            "sda": "A4",
+            "scl": "A5"
+        }
+    }
+}
