@@ -245,7 +245,7 @@ def build_and_run(test_name, mutated_root, extra_defs):
 
 def main():
     def _unlock(func, path, _exc):
-        os.chmod(path, stat.S_IWRITE)
+        os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
         func(path)
     shutil.rmtree(WORK, onerror=_unlock) if WORK.exists() else None
     WORK.mkdir(parents=True)
@@ -254,7 +254,7 @@ def main():
         mroot = WORK / f"m{n}"
         shutil.copytree(SRC, mroot)
         p = mroot / src
-        os.chmod(p, stat.S_IWRITE)
+        os.chmod(p, os.stat(p).st_mode | stat.S_IWRITE)   # add write permission, keep the rest (S_IWRITE alone removes read access on POSIX)
         text = p.read_text()
         if old not in text:
             print(f"[BAD MUTANT] #{n} {desc}: pattern not found in {src}")
