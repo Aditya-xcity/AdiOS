@@ -1,0 +1,398 @@
+{
+ "baud": 250000,
+ "payload": 32,
+ "started": "2026-12-12 20:06:02",
+ "main": {
+  "label": "main qualification run",
+  "frames": 32768,
+  "payload": 32,
+  "lcd_mode": 2,
+  "key_every": 4,
+  "counts": {
+   "sent": 32768,
+   "ok": 32768,
+   "corrupt_undetected": 0,
+   "missing": 0,
+   "duplicate": 0,
+   "unexpected": 0,
+   "wrong_type": 0
+  },
+  "seconds": 174.1,
+  "payload_bytes_each_way": 1048576,
+  "throughput_payload_Bps_total": 12044,
+  "wire_utilisation_pct": 57.2,
+  "latency": {
+   "min_ms": 3.67,
+   "median_ms": 4.23,
+   "p95_ms": 14.78,
+   "p99_ms": 18.24,
+   "max_ms": 196.23
+  },
+  "arduino": {
+   "rx_bytes": 1302541,
+   "frames_ok": 40963,
+   "crc_err": 0,
+   "hw_overrun": 0,
+   "frame_err": 0,
+   "ring_drops": 0,
+   "stray_bytes": 0,
+   "partial_timeouts": 0,
+   "tx_frames": 32770,
+   "keys": 8192,
+   "lcd_writes": 3478,
+   "lcd_present": 1
+  },
+  "host_crc_err": 0,
+  "host_stray": 0
+ },
+ "baselines": [
+  {
+   "label": "lcd off, no keys",
+   "frames": 2000,
+   "payload": 32,
+   "lcd_mode": 0,
+   "key_every": 0,
+   "counts": {
+    "sent": 2000,
+    "ok": 2000,
+    "corrupt_undetected": 0,
+    "missing": 0,
+    "duplicate": 0,
+    "unexpected": 0,
+    "wrong_type": 0
+   },
+   "seconds": 9.3,
+   "payload_bytes_each_way": 64000,
+   "throughput_payload_Bps_total": 13721,
+   "wire_utilisation_pct": 65.2,
+   "latency": {
+    "min_ms": 3.68,
+    "median_ms": 4.21,
+    "p95_ms": 7.61,
+    "p99_ms": 12.72,
+    "max_ms": 28.57
+   },
+   "arduino": {
+    "rx_bytes": 76013,
+    "frames_ok": 2003,
+    "crc_err": 0,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 0,
+    "stray_bytes": 0,
+    "partial_timeouts": 0,
+    "tx_frames": 2002,
+    "keys": 0,
+    "lcd_writes": 0,
+    "lcd_present": 1
+   },
+   "host_crc_err": 0,
+   "host_stray": 0
+  },
+  {
+   "label": "lcd light",
+   "frames": 2000,
+   "payload": 32,
+   "lcd_mode": 1,
+   "key_every": 0,
+   "counts": {
+    "sent": 2000,
+    "ok": 2000,
+    "corrupt_undetected": 0,
+    "missing": 0,
+    "duplicate": 0,
+    "unexpected": 0,
+    "wrong_type": 0
+   },
+   "seconds": 10.6,
+   "payload_bytes_each_way": 64000,
+   "throughput_payload_Bps_total": 12120,
+   "wire_utilisation_pct": 57.6,
+   "latency": {
+    "min_ms": 3.7,
+    "median_ms": 4.25,
+    "p95_ms": 9.84,
+    "p99_ms": 14.71,
+    "max_ms": 131.75
+   },
+   "arduino": {
+    "rx_bytes": 76013,
+    "frames_ok": 2003,
+    "crc_err": 0,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 0,
+    "stray_bytes": 0,
+    "partial_timeouts": 0,
+    "tx_frames": 2002,
+    "keys": 0,
+    "lcd_writes": 211,
+    "lcd_present": 1
+   },
+   "host_crc_err": 0,
+   "host_stray": 0
+  },
+  {
+   "label": "lcd heavy",
+   "frames": 2000,
+   "payload": 32,
+   "lcd_mode": 2,
+   "key_every": 0,
+   "counts": {
+    "sent": 2000,
+    "ok": 2000,
+    "corrupt_undetected": 0,
+    "missing": 0,
+    "duplicate": 0,
+    "unexpected": 0,
+    "wrong_type": 0
+   },
+   "seconds": 10.7,
+   "payload_bytes_each_way": 64000,
+   "throughput_payload_Bps_total": 11986,
+   "wire_utilisation_pct": 56.9,
+   "latency": {
+    "min_ms": 3.69,
+    "median_ms": 4.24,
+    "p95_ms": 15.06,
+    "p99_ms": 18.16,
+    "max_ms": 39.64
+   },
+   "arduino": {
+    "rx_bytes": 76013,
+    "frames_ok": 2003,
+    "crc_err": 0,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 0,
+    "stray_bytes": 0,
+    "partial_timeouts": 0,
+    "tx_frames": 2002,
+    "keys": 0,
+    "lcd_writes": 214,
+    "lcd_present": 1
+   },
+   "host_crc_err": 0,
+   "host_stray": 0
+  },
+  {
+   "label": "lcd heavy + keys",
+   "frames": 2000,
+   "payload": 32,
+   "lcd_mode": 2,
+   "key_every": 2,
+   "counts": {
+    "sent": 2000,
+    "ok": 2000,
+    "corrupt_undetected": 0,
+    "missing": 0,
+    "duplicate": 0,
+    "unexpected": 0,
+    "wrong_type": 0
+   },
+   "seconds": 11.2,
+   "payload_bytes_each_way": 64000,
+   "throughput_payload_Bps_total": 11445,
+   "wire_utilisation_pct": 54.4,
+   "latency": {
+    "min_ms": 3.68,
+    "median_ms": 4.24,
+    "p95_ms": 14.99,
+    "p99_ms": 18.06,
+    "max_ms": 121.4
+   },
+   "arduino": {
+    "rx_bytes": 83013,
+    "frames_ok": 3003,
+    "crc_err": 0,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 0,
+    "stray_bytes": 0,
+    "partial_timeouts": 0,
+    "tx_frames": 2002,
+    "keys": 1000,
+    "lcd_writes": 224,
+    "lcd_present": 1
+   },
+   "host_crc_err": 0,
+   "host_stray": 0
+  }
+ ],
+ "stream": [
+  {
+   "window": 1,
+   "frames": 2000,
+   "lcd_mode": 2,
+   "ok": 2000,
+   "missing": 0,
+   "corrupt_undetected": 0,
+   "seconds": 10.3,
+   "arduino": {
+    "rx_bytes": 76013,
+    "frames_ok": 2003,
+    "crc_err": 0,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 0,
+    "stray_bytes": 0,
+    "partial_timeouts": 0,
+    "tx_frames": 2002,
+    "keys": 0,
+    "lcd_writes": 206,
+    "lcd_present": 1
+   }
+  },
+  {
+   "window": 2,
+   "frames": 2000,
+   "lcd_mode": 2,
+   "ok": 1786,
+   "missing": 214,
+   "corrupt_undetected": 0,
+   "seconds": 242.1,
+   "arduino": {
+    "rx_bytes": 76013,
+    "frames_ok": 1789,
+    "crc_err": 0,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 2688,
+    "stray_bytes": 5444,
+    "partial_timeouts": 225,
+    "tx_frames": 1788,
+    "keys": 0,
+    "lcd_writes": 4840,
+    "lcd_present": 1
+   }
+  },
+  {
+   "window": 4,
+   "frames": 2000,
+   "lcd_mode": 2,
+   "ok": 1626,
+   "missing": 374,
+   "corrupt_undetected": 0,
+   "seconds": 219.0,
+   "arduino": {
+    "rx_bytes": 76013,
+    "frames_ok": 1629,
+    "crc_err": 30,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 7310,
+    "stray_bytes": 6902,
+    "partial_timeouts": 184,
+    "tx_frames": 1628,
+    "keys": 0,
+    "lcd_writes": 4376,
+    "lcd_present": 1
+   }
+  },
+  {
+   "window": 8,
+   "frames": 2000,
+   "lcd_mode": 2,
+   "ok": 1201,
+   "missing": 799,
+   "corrupt_undetected": 0,
+   "seconds": 272.3,
+   "arduino": {
+    "rx_bytes": 76013,
+    "frames_ok": 1204,
+    "crc_err": 465,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 11979,
+    "stray_bytes": 18383,
+    "partial_timeouts": 16,
+    "tx_frames": 1203,
+    "keys": 0,
+    "lcd_writes": 5430,
+    "lcd_present": 1
+   }
+  }
+ ],
+ "sink": [
+  {
+   "frames": 500,
+   "payload": 32,
+   "lcd_mode": 0,
+   "received_by_firmware": 500,
+   "lost": 0,
+   "seconds": 1.07,
+   "arduino": {
+    "rx_bytes": 19013,
+    "frames_ok": 503,
+    "crc_err": 0,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 0,
+    "stray_bytes": 0,
+    "partial_timeouts": 0,
+    "tx_frames": 2,
+    "keys": 0,
+    "lcd_writes": 0,
+    "lcd_present": 1
+   }
+  },
+  {
+   "frames": 500,
+   "payload": 32,
+   "lcd_mode": 2,
+   "received_by_firmware": 437,
+   "lost": 63,
+   "seconds": 1.07,
+   "arduino": {
+    "rx_bytes": 19013,
+    "frames_ok": 440,
+    "crc_err": 8,
+    "hw_overrun": 0,
+    "frame_err": 0,
+    "ring_drops": 2059,
+    "stray_bytes": 335,
+    "partial_timeouts": 0,
+    "tx_frames": 2,
+    "keys": 0,
+    "lcd_writes": 22,
+    "lcd_present": 1
+   }
+  }
+ ],
+ "source": {
+  "frames_requested": 1000,
+  "payload": 32,
+  "done_marker": true,
+  "distinct_seq_received": 256,
+  "seconds": 1.52,
+  "host_crc_err": 0
+ },
+ "fault_injection": {
+  "bit_flip": {
+   "injected": 20,
+   "no_echo_for_corrupt": 20,
+   "next_frame_ok": 20,
+   "firmware_crc_err": 20
+  },
+  "stray_bytes": {
+   "injected_bytes": 200,
+   "echoes_ok_of_50": 50,
+   "firmware_stray": 200
+  },
+  "stray_sync_before_frame": {
+   "injected": 20,
+   "recovered_echoes": 20,
+   "firmware_crc_err": 0
+  },
+  "truncated_frame": {
+   "injected": 20,
+   "next_frame_ok": 20,
+   "firmware_timeouts": 20
+  },
+  "bad_length_header": {
+   "injected": 20,
+   "next_frame_ok": 20
+  }
+ },
+ "finished": "2026-12-12 20:22:12"
+}
