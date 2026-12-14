@@ -1,6 +1,6 @@
 """Soak test for the external-memory profile: random traffic against a shadow model, with a lossy wire.
 
-    python tools/soak.py [--minutes 5] [--port COM11]
+    python tools/soak.py [--minutes 5] [--port PORT]
 
 Needs:  python tools/upload.py --vm --no-music
 Each round picks one of: write 1-5 bytes, read and compare, sync, drop clean pages, change policy/frames, status.
@@ -13,7 +13,7 @@ import re
 import sys
 import time
 
-from _common import DEFAULT_PORT
+from _common import DEFAULT_PORT, require_port
 from linkdev import Session
 
 sys.stdout.reconfigure(errors="replace")
@@ -124,4 +124,5 @@ if __name__ == "__main__":
     ap.add_argument("--minutes", type=float, default=5)
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
+    a.port = require_port(a.port)
     sys.exit(0 if main(a.port, a.minutes, a.seed) else 1)

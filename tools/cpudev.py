@@ -1,6 +1,6 @@
-"""Device tests for the virtual-CPU profile (phase 5).
+"""Device tests for the virtual-CPU profile.
 
-    python tools/cpudev.py [--port COM11]
+    python tools/cpudev.py [--port PORT]
 
 Needs:  python tools/upload.py --cpu
 The PC acts only as the memory peripheral: it preloads program images (assembled by tools/asm.py) into the bridge
@@ -8,12 +8,11 @@ memory and answers memory requests. Fetching, decoding and executing happens on 
 computed in Python.
 """
 import argparse
-import pathlib
 import re
 import sys
 import time
 
-from _common import DEFAULT_PORT, ROOT
+from _common import DEFAULT_PORT, ROOT, require_port
 from asm import assemble, image
 from linkdev import Session
 
@@ -196,4 +195,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default=DEFAULT_PORT)
     a = ap.parse_args()
+    a.port = require_port(a.port)
     sys.exit(0 if run(a.port) else 1)

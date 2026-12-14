@@ -16,7 +16,7 @@ def build_dir_for(sketch: str, debug: bool, no_music: bool = False, vm: bool = F
 
 # -mcall-prologues: shared function prologues/epilogues, -414 B measured (LTO needs it at link time too)
 import os
-SIZE_FLAGS = "-mcall-prologues -fno-inline-small-functions -mrelax" + (" " + os.environ["ADIOS_EXTRA_FLAGS"] if os.environ.get("ADIOS_EXTRA_FLAGS") else "")  # experiments only (phase 8)
+SIZE_FLAGS = "-mcall-prologues -fno-inline-small-functions -mrelax" + (" " + os.environ["ADIOS_EXTRA_FLAGS"] if os.environ.get("ADIOS_EXTRA_FLAGS") else "")  # experiments only
 
 
 def build(sketch: str, fqbn: str, debug: bool = False, no_music: bool = False, vm: bool = False, lang: bool = False, cpu: bool = False, arcade: bool = False, gfx: bool = False, appstats: bool = False) -> int:

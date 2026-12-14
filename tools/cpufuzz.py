@@ -1,6 +1,6 @@
-"""Garbage-program fuzzer for AdiCPU-8 on the real board (phase 8).
+"""Garbage-program fuzzer for AdiCPU-8 on the real board.
 
-    python tools/cpufuzz.py [--port COM11] [--rounds 40] [--seed 1]
+    python tools/cpufuzz.py [--port PORT] [--rounds 40] [--seed 1]
 
 Needs:  python tools/upload.py --cpu
 Each round fills the bridge's 64 KB memory with random bytes (sometimes sprinkled with valid opcodes, sometimes with
@@ -13,9 +13,8 @@ import argparse
 import random
 import re
 import sys
-import time
 
-from _common import DEFAULT_PORT
+from _common import DEFAULT_PORT, require_port
 from linkdev import Session
 
 sys.stdout.reconfigure(errors="replace")
@@ -90,4 +89,5 @@ if __name__ == "__main__":
     ap.add_argument("--rounds", type=int, default=40)
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
+    a.port = require_port(a.port)
     sys.exit(0 if main(a.port, a.rounds, a.seed) else 1)

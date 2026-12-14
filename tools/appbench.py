@@ -1,6 +1,6 @@
 """Measures CPU applications on the real board: frames per second, instructions per second, page-cache hits and misses, key -> LCD latency.
 
-    python tools/appbench.py [--port COM11] [--seconds 20] [snake pong guess ...]
+    python tools/appbench.py [--port PORT] [--seconds 20] [snake pong guess ...]
 
 Needs the measurement build:  python tools/upload.py --cpu --gfx --appstats
 The program runs as a task for the given time while the PC presses keys at a human-like pace; Esc then makes the firmware print its counters:
@@ -11,7 +11,7 @@ import re
 import sys
 import time
 
-from _common import DEFAULT_PORT, ROOT
+from _common import DEFAULT_PORT, ROOT, require_port
 from asm import assemble, image
 from linkdev import Session
 
@@ -55,6 +55,7 @@ if __name__ == "__main__":
     ap.add_argument("--seconds", type=float, default=20)
     ap.add_argument("names", nargs="*", default=["snake", "pong", "guess"])
     a = ap.parse_args()
+    a.port = require_port(a.port)
     s = Session(a.port)
     s.bridge.load_image(0, bytes(65536))
     for attempt in range(4):

@@ -1,6 +1,6 @@
 """Compile, then upload to the board. Close terminal.py first (it holds the port).
 
-    python tools\\upload.py [--port COM11] [--sketch adios|diagnostics]
+    python tools\\upload.py [--port PORT] [--sketch adios|diagnostics]
 """
 import argparse
 import subprocess
@@ -8,13 +8,14 @@ import sys
 
 import serial.tools.list_ports
 
-from _common import BUILD_DIR, add_common_args, arduino_cli
+from _common import add_common_args, arduino_cli, require_port
 from build import build, build_dir_for
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_common_args(ap)
     a = ap.parse_args()
+    a.port = require_port(a.port)
 
     ports = [p.device for p in serial.tools.list_ports.comports()]
     if a.port not in ports:

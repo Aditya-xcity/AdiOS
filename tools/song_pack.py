@@ -11,7 +11,7 @@ Each note is NAME/UNITS: NAME = R (rest) or C4..C6 with # for sharps (C#4, F#5);
 (1, 2, 3, 4, 6, 8, 12 or 16). The output byte is (pitch << 3) | code, exactly what the firmware plays.
 
 Status: the packer and its format are tested on the host. The firmware does NOT load external songs yet,
-because the music engine and the external-memory profile do not fit in one image (docs/PROFILES.md).
+because the music engine and the external-memory profile do not fit in one image (docs/ARCHITECTURE.md).
 """
 import re
 import sys

@@ -1,7 +1,7 @@
 """Launcher for AdiCPU-8 applications (games): assemble a program and start the terminal bridge with it loaded.
 
     python tools/apps.py list
-    python tools/apps.py run snake [--port COM11]
+    python tools/apps.py run snake [--port PORT]
 
 Needs the CPU graphics firmware profile on the board:  python tools/upload.py --cpu --gfx
 Then, in the terminal that opens:  link up   then   run cpu     (arrows / Space / Enter play, Esc quits)
@@ -11,7 +11,7 @@ import argparse
 import subprocess
 import sys
 
-from _common import DEFAULT_PORT, ROOT
+from _common import DEFAULT_PORT, ROOT, require_port
 from asm import assemble, image
 
 APPS = {
@@ -48,6 +48,7 @@ if __name__ == "__main__":
         sys.exit(0)
     if not a.name:
         sys.exit("usage: apps.py run NAME")
+    a.port = require_port(a.port)
     path, org, n = build(a.name)
     print(f"{a.name}: {n} bytes at 0x{org:04X}; starting the bridge (Ctrl+] exits). On the board: link up, then run cpu")
     sys.exit(subprocess.call([sys.executable, str(ROOT / "tools" / "terminal.py"), "--port", a.port, "--ram64k",

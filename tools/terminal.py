@@ -3,7 +3,7 @@ immediately and the Arduino does ALL line editing, echo, LCD rendering, viewer
 navigation and command execution. This tool only translates keys, reconnects and colours.
 (Command history will live in AdiOS itself, not here.)
 
-    python tools\\terminal.py [--port COM11] [--color green|amber|none] [--no-reset]
+    python tools\\terminal.py [--port PORT] [--color green|amber|none] [--no-reset]
 
 Key               byte  Entry mode (command line)      Viewer mode (LCD output)
 ----------------  ----  -----------------------------  ------------------------
@@ -32,7 +32,7 @@ import time
 
 import serial
 
-from _common import DEFAULT_BAUD, DEFAULT_PORT
+from _common import DEFAULT_BAUD, DEFAULT_PORT, require_port
 from hostlink import HostLink
 from storage_bridge import Bridge
 
@@ -94,6 +94,7 @@ def main():
     ap.add_argument("--ram64k", action="store_true", help="define the first 64 KB of bridge memory as zeroed RAM (what the virtual CPU needs for its stack and data)")
     ap.add_argument("--no-reset", action="store_true", help="try not to reset the board on connect")
     a = ap.parse_args()
+    a.port = require_port(a.port)
 
     os.system("")  # enable ANSI escapes in the Windows console
     out = sys.stdout

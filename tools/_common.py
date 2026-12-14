@@ -5,13 +5,42 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_PORT = "COM11"
+
+
+def detect_port():
+    """The serial port of the board: $ADIOS_PORT, else the only USB serial port found (Arduino, CH340, FTDI, CP210x), else None."""
+    import os
+    if os.environ.get("ADIOS_PORT"):
+        return os.environ["ADIOS_PORT"]
+    try:
+        from serial.tools import list_ports
+        ports = [p for p in list_ports.comports()
+                 if p.vid in (0x2341, 0x2A03, 0x1A86, 0x0403, 0x10C4) or "arduino" in (p.description or "").lower()
+                 or "USB Serial" in (p.description or "") or "ttyUSB" in p.device or "ttyACM" in p.device]
+    except Exception:
+        return None
+    return ports[0].device if len(ports) == 1 else None
+
+
+DEFAULT_PORT = detect_port()
+
+
+def require_port(port):
+    """Exit with a helpful message when no port was given and none could be detected."""
+    if port:
+        return port
+    try:
+        from serial.tools import list_ports
+        found = ", ".join(p.device for p in list_ports.comports()) or "none"
+    except Exception:
+        found = "unknown"
+    sys.exit(f"error: no serial port selected. Pass --port (available: {found}) or set ADIOS_PORT.")
 DEFAULT_FQBN = "arduino:avr:uno"
 DEFAULT_BAUD = 9600
 SKETCHES = {
     "adios": ROOT / "firmware" / "adios",
     "diagnostics": ROOT / "firmware" / "diagnostics",
-    "linktest": ROOT / "firmware" / "linktest",   # phase 1.2 spike, not part of AdiOS
+    "linktest": ROOT / "firmware" / "linktest",   # link qualification spike, not part of AdiOS
 }
 BUILD_DIR = ROOT / "build"
 
@@ -24,7 +53,7 @@ def arduino_cli() -> str:
 
 
 def add_common_args(p: argparse.ArgumentParser, sketch: bool = True) -> None:
-    p.add_argument("--port", default=DEFAULT_PORT, help=f"serial port (default {DEFAULT_PORT})")
+    p.add_argument("--port", default=DEFAULT_PORT, help="serial port (default: $ADIOS_PORT, else the only USB serial port found)")
     p.add_argument("--fqbn", default=DEFAULT_FQBN, help=f"board (default {DEFAULT_FQBN})")
     p.add_argument("--baud", type=int, default=DEFAULT_BAUD)
     if sketch:

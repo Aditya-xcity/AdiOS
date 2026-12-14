@@ -1,6 +1,6 @@
-"""Device tests for the AdiScript profile (phase 4).
+"""Device tests for the AdiScript profile.
 
-    python tools/langdev.py [--port COM11]
+    python tools/langdev.py [--port PORT]
 
 Needs the profile uploaded:  python tools/upload.py --lang --no-music
 Expected outputs are computed here in Python (independent of the firmware's interpreter).
@@ -10,7 +10,7 @@ import re
 import sys
 import time
 
-from _common import DEFAULT_PORT
+from _common import DEFAULT_PORT, require_port
 from linkdev import Session
 
 sys.stdout.reconfigure(errors="replace")
@@ -172,4 +172,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default=DEFAULT_PORT)
     a = ap.parse_args()
+    a.port = require_port(a.port)
     sys.exit(0 if run(a.port) else 1)

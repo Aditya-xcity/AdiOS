@@ -1,6 +1,6 @@
 """Device-side link tests: the PC runs HostLink (the bridge) while commands run on the real board.
 
-    python tools/linkdev.py [--port COM11]
+    python tools/linkdev.py [--port PORT]
 
 Needs the external-memory profile uploaded first:  python tools/upload.py --vm --no-music
 Every check compares the board's answers with an independent model kept on the PC (the bytes the
@@ -14,7 +14,7 @@ import time
 
 import serial
 
-from _common import DEFAULT_PORT
+from _common import DEFAULT_PORT, require_port
 from hostlink import HostLink
 from storage_bridge import Bridge, crc16
 
@@ -301,4 +301,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default=DEFAULT_PORT)
     a = ap.parse_args()
+    a.port = require_port(a.port)
     sys.exit(0 if run(a.port) else 1)

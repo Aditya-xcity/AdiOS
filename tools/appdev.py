@@ -1,6 +1,6 @@
-"""Device tests for the CPU application ports (phase 10): key delivery, Esc, LCD ownership, callback timing.
+"""Device tests for the CPU application ports: key delivery, Esc, LCD ownership, callback timing.
 
-    python tools/appdev.py [--port COM11]
+    python tools/appdev.py [--port PORT]
 
 Needs:  python tools/upload.py --cpu --gfx
 The LCD itself cannot be read back by a program, so the evidence is on the console: programs/cpu/porttest.s prints the key codes it
@@ -10,7 +10,7 @@ import argparse
 import re
 import sys
 
-from _common import DEFAULT_PORT, ROOT
+from _common import DEFAULT_PORT, ROOT, require_port
 from asm import assemble, image
 from linkdev import Session
 
@@ -110,4 +110,4 @@ def main(port):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default=DEFAULT_PORT)
-    sys.exit(0 if main(ap.parse_args().port) else 1)
+    sys.exit(0 if main(require_port(ap.parse_args().port)) else 1)

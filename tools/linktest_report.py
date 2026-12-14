@@ -1,5 +1,5 @@
 """Turn build/linktest_*.json (from tools/linktest.py) into the markdown tables used in
-docs/LINK_QUALIFICATION.md.   python tools\\linktest_report.py [build\\linktest_9600.json ...]"""
+docs/PROTOCOL.md.   python tools\\linktest_report.py [build\\linktest_9600.json ...]"""
 import glob
 import json
 import sys

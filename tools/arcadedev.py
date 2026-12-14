@@ -1,19 +1,18 @@
-"""Device tests for the arcade profile (phase 10): native Dino Run and the eight LCD animations.
+"""Device tests for the arcade profile: native Dino Run and the eight LCD animations.
 
-    python tools/arcadedev.py [--port COM11]
+    python tools/arcadedev.py [--port PORT]
 
 Needs:  python tools/upload.py --arcade
 Serial-level evidence only (the LCD cannot be read back): the shell keeps working while an animation runs, a game takes the keyboard and
 Esc / Ctrl+C give it back, LCD ownership refuses a second owner, task callbacks stay under the 20 ms limit, and repeated launches leak
-no pool block and do not eat the stack. How it LOOKS on the glass has to be judged by a person (docs/PENDING_PHYSICAL.md).
+no pool block and do not eat the stack. How it LOOKS on the glass has to be judged by a person (docs/TESTING.md).
 """
 import argparse
 import random
 import re
 import sys
-import time
 
-from _common import DEFAULT_PORT
+from _common import DEFAULT_PORT, require_port
 from fuzzdev import Board
 
 sys.stdout.reconfigure(errors="replace")
@@ -135,4 +134,4 @@ def main(port):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default=DEFAULT_PORT)
-    sys.exit(0 if main(ap.parse_args().port) else 1)
+    sys.exit(0 if main(require_port(ap.parse_args().port)) else 1)

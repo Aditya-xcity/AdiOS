@@ -10,7 +10,7 @@ runtime. Device tests talk to the actual firmware:
   * debug build (python tools\\upload.py --debug) -> additionally verifies what the firmware
     wrote to the LCD and how often (viewer pages, wrapping, idle stability, overflow marker)
 The debug checks verify the firmware's LCD frame buffer and write counters, NOT what is
-physically visible: legibility, flicker and ghosting need a person (docs/TEST_REPORT.md).
+physically visible: legibility, flicker and ghosting need a person (docs/TESTING.md).
 """
 import argparse
 import re
@@ -22,11 +22,11 @@ import types
 
 import serial
 
-from _common import DEFAULT_BAUD, DEFAULT_PORT, ROOT
+from _common import DEFAULT_BAUD, DEFAULT_PORT, ROOT, require_port
 
 PROMPT = "adi@uno:/> "
 
-# Control bytes (docs/SERIAL_PROTOCOL.md)
+# Control bytes (docs/PROTOCOL.md)
 HOME, LEFT, CTRL_C, END, RIGHT, BS = b"\x01", b"\x02", b"\x03", b"\x05", b"\x06", b"\x08"
 CLEAR, DOWN, UP, KILL, PGDN, PGUP, ESC, DUMP = (b"\x0c", b"\x0e", b"\x10", b"\x15",
                                                 b"\x16", b"\x19", b"\x1b", b"\x1f")
@@ -282,7 +282,7 @@ def run_device(port, baud) -> bool:
         r1 = (lines[top + 1] if top + 1 < n else " " * 15) + ("v" if top + 2 < n else " ")
         return [r0, r1]
 
-    # ------------------------------------------------------------ phase 1 regression
+    # ------------------------------------------------------------ shell regression
     r = d.run("help");                          check("help lists led", "led" in r, r)
     r = d.run("bogus");                         check("unknown command rejected", "UNKNOWN: bogus" in r, r)
     r = d.run("");                              check("empty line ok", r.count(PROMPT) == 1 and "error" not in r, r)
@@ -988,7 +988,7 @@ def run_device(port, baud) -> bool:
     r = d.run("status")
     check("green LED steady ON after reboot", "GRN: on" in r, r)
 
-    if debug:                                        # phase 8: the hardware watchdog recovers a hung main loop
+    if debug:                                        # the hardware watchdog recovers a hung main loop
         d.buf = ""
         d.send(b"hang" + bytes([13]))
         t0 = time.monotonic()
@@ -1016,5 +1016,5 @@ if __name__ == "__main__":
     if a.suite in ("host", "all"):
         ok &= run_host()
     if a.suite in ("device", "all"):
-        ok &= run_device(a.port, a.baud)
+        ok &= run_device(require_port(a.port), a.baud)
     sys.exit(0 if ok else 1)

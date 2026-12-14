@@ -1,9 +1,8 @@
-"""Host side of the AdiOS external-memory link (phase 3 preparation; NOT yet connected to the firmware).
+"""Host side of the AdiOS external-memory link.
 
 The laptop acts only as a raw byte store: the Arduino decides what to read and write. This module holds
 the protocol logic as pure functions/classes so it can be unit-tested without a serial port
-(tests/host/test_bridge.py). A serial front-end (`serve`) is provided but is only exercised once the
-device-side transport exists (phase 3a).
+(tests/host/test_bridge.py). The serial front-end is tools/hostlink.py.
 
 Frame: 0x1E | type | seq | len | payload | crc16-CCITT-FALSE(type|seq|len|payload) little-endian.
 Rules: stateless per request except for (a) a session id that changes whenever the bridge restarts,
@@ -213,19 +212,3 @@ class Bridge:
         for ftype, seq, p in frames:
             out += self.handle(ftype, seq, p)
         return out
-
-
-def serve(port, baud=250000, capacity=65536):      # pragma: no cover - needs the device-side transport
-    import serial
-    br = Bridge(capacity)
-    with serial.Serial(port, baud, timeout=0.01) as s:
-        while True:
-            d = s.read(256)
-            r = br.feed(d) if d else br.idle()
-            if r:
-                s.write(r)
-
-
-if __name__ == "__main__":                          # pragma: no cover
-    import sys
-    serve(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 250000)

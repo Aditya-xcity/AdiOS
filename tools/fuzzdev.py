@@ -1,6 +1,6 @@
-"""Shell/UART robustness fuzzer against the real board (phase 8).
+"""Shell/UART robustness fuzzer against the real board.
 
-    python tools/fuzzdev.py [--port COM11] [--rounds 400] [--seed 1]
+    python tools/fuzzdev.py [--port PORT] [--rounds 400] [--seed 1]
 
 Works with any profile (commands that do not exist just answer 'unknown command'). Sends, at 9600 baud:
   * every command with hostile arguments (0, -1, 65535, 4294967295, 99999999999, hex, junk, very long tokens, empty)
@@ -18,7 +18,7 @@ import time
 
 import serial
 
-from _common import DEFAULT_PORT
+from _common import DEFAULT_PORT, require_port
 
 sys.stdout.reconfigure(errors="replace")
 PROMPT = b"adi@uno:/> "
@@ -185,4 +185,5 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--no-burst", action="store_true", help="skip the back-to-back line bursts (they overload the 64-byte RX ring by design)")
     a = ap.parse_args()
+    a.port = require_port(a.port)
     sys.exit(0 if main(a.port, a.rounds, a.seed, a.no_burst) else 1)

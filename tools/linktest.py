@@ -1,4 +1,4 @@
-"""Phase 1.2 serial link qualification (host side). Needs the standalone spike on the board:
+"""Serial link qualification (host side). Needs the standalone spike on the board:
 
     python tools\\upload.py --sketch linktest
     python tools\\linktest.py --baud 115200 --mb 1 --out build\\linktest_115200.json
@@ -18,7 +18,7 @@ import time
 
 import serial
 
-from _common import DEFAULT_PORT, ROOT
+from _common import DEFAULT_PORT, ROOT, require_port
 
 SYNC = 0x1E
 T_ECHO, T_STATS, T_RESET, T_SETBAUD, T_LCDLOAD, T_SINK, T_SOURCE, T_KEY, T_PING = range(1, 10)
@@ -364,6 +364,7 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "build" / "linktest.json"))
     ap.add_argument("--main-only", action="store_true", help="only the 1 MB qualification run (for replicates)")
     a = ap.parse_args()
+    a.port = require_port(a.port)
     others = a.others or (2000 if a.baud >= 115200 else 200)
 
     L = Link(a.port, 9600)

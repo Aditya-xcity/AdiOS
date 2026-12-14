@@ -12,7 +12,7 @@ import re
 import sys
 import time
 
-from _common import DEFAULT_PORT, ROOT
+from _common import DEFAULT_PORT, ROOT, require_port
 from asm import assemble, image
 from linkdev import Session
 
@@ -128,4 +128,5 @@ if __name__ == "__main__":
     ap.add_argument("--launches", type=int, default=60)
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
+    a.port = require_port(a.port)
     sys.exit(0 if main(a.port, a.launches, a.seed) else 1)
