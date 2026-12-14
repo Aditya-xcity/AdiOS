@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  host-tests:
+    name: Host tests (C++ unit tests, mutation suite, Python tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyserial
+      - run: python tools/test.py host
+
+  firmware:
+    name: Firmware build (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: production, flags: "" }
+          - { profile: core,       flags: "--no-music" }
+          - { profile: mem,        flags: "--vm --no-music" }
+          - { profile: lang,       flags: "--lang --no-music" }
+          - { profile: cpu,        flags: "--cpu" }
+          - { profile: cpu-gfx,    flags: "--cpu --gfx" }
+          - { profile: arcade,     flags: "--arcade" }
+          - { profile: debug,      flags: "--debug" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyserial
+      - uses: arduino/setup-arduino-cli@v2
+      - run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.8
+      - run: python tools/build.py ${{ matrix.flags }}
